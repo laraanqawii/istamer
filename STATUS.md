@@ -11,13 +11,13 @@ Last updated: 2026-12-24
 - Documented final verification evidence in [EVIDENCE.md](EVIDENCE.md).
 
 ## In progress
-- Preparing for application implementation.
-- Application implementation and software testing have not started.
+- Local fictional prototype added; 13 prototype Pytest checks passed (not full acceptance validation).
+- Streamlit runtime and complete acceptance scenarios await team testing; implementation remains partial.
 
 ## Next
-1. Implement the application according to the approved requirements and architecture.
-2. Integrate the application components and execute software tests.
-3. Fix identified software defects and document actual results.
+1. Run the prototype locally and review it against the approved requirements.
+2. Resolve necessary open decisions, complete missing behavior, and execute acceptance tests.
+3. Fix defects, document actual results, and prepare the demonstration.
 
 ## Blocked / Waiting
 - No blockers have been reported. O01 and O02 remain non-blocking optional improvements.
