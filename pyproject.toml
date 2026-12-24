@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 name = "istamer"
 version = "0.1.0"
 requires-python = ">=3.10"
-dependencies = ["streamlit>=1.40,<2"]
+dependencies = ["streamlit>=1.40,<2", "Flask>=3.1,<4"]
 [project.optional-dependencies]
 dev = ["pytest>=8,<10"]
 [tool.setuptools.packages.find]
@@ -13,3 +13,6 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+"istamer.web" = ["templates/*.html", "static/*"]

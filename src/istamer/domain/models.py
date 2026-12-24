@@ -31,6 +31,11 @@ class Task:
     optional_skills: tuple[str, ...] = ()
     flexible_slot: bool = False
     safe_for_demo: bool = False
+    deadline_changeable: bool = False
+    original_deadline: int | None = None
+    extension_history: tuple = ()
+    affected_critical: bool = False
+    completed_at: int | None = None
 @dataclass(frozen=True)
 class Settings:
     max_tasks: int
@@ -46,6 +51,7 @@ class Action:
     end: int
     arrangement: str
     reason: str
+    new_deadline: int | None = None
 @dataclass
 class Plan:
     id: str

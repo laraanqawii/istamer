@@ -6,13 +6,13 @@
 
 Istamer analyzes operational disruptions and proposes alternative work arrangements. Authorized administrators review proposals. Operational changes require explicit approval, final revalidation, and successful execution.
 
-Version 1 uses Python, Streamlit, SQLite, internal accounts with role-based authorization, a separate lightweight Python scheduler, and Pytest. SQLite-backed in-app notifications are a proposed V1 approach pending confirmation of OD10. Multi-tenant hosting and external scheduling services are out of scope.
+The selected web migration uses Python, Flask, Jinja-rendered HTML, local CSS and vanilla JavaScript, SQLite, internal accounts with role-based authorization, and Pytest. Streamlit remains a local fallback. A separate lightweight Python scheduler remains planned, not implemented. SQLite-backed in-app notifications are a proposed V1 approach pending confirmation of OD10. Multi-tenant hosting and external scheduling services are out of scope.
 
 The approved product definition, accepted ADRs, feature specification, and detailed requirements are authoritative for business behavior. This document defines component boundaries and proposed implementation structure; it does not replace or extend those rules.
 
 ## 2. Project structure
 
-Existing Project Brain and requirements documents are marked **Existing**. `tests/tests-001.md` contains documented acceptance tests; automated Pytest files are **Proposed**. All unimplemented application source paths are **Proposed**.
+Project Brain documents and implemented source files are marked **Existing**. Existence does not mean full requirement coverage. `tests/tests-001.md` is the acceptance-test specification. The prototype automated tests cover a subset; the scheduler and delivery mechanisms remain proposed.
 
 ```text
 istamer/
@@ -24,34 +24,41 @@ istamer/
 ├── README.md                              # Existing: project summary
 ├── STATUS.md                              # Existing: current project status
 ├── EVIDENCE.md                            # Existing: Project Brain evidence
-├── app.py                                 # Proposed: Streamlit entry point
-├── pyproject.toml                         # Proposed: package and dependencies
-├── src/                                   # Proposed
-│   └── istamer/                           # Proposed
-│       ├── domain/                        # Proposed: business concepts and rules
-│       │   ├── models.py                  # Proposed
-│       │   ├── enums.py                   # Proposed
-│       │   ├── impact.py                  # Proposed
-│       │   ├── planning.py                # Proposed
-│       │   └── validation.py              # Proposed
-│       ├── application/                   # Proposed: use cases and contracts
-│       │   ├── services.py                # Proposed
-│       │   ├── authorization.py           # Proposed
-│       │   └── ports.py                   # Proposed
-│       ├── infrastructure/                # Proposed: storage and security details
-│       │   ├── database.py                # Proposed
-│       │   ├── repositories.py            # Proposed
-│       │   ├── authentication.py          # Proposed
+├── app.py                                 # Existing: Streamlit fallback
+├── web_app.py                             # Existing: Flask local entry point
+├── pyproject.toml                         # Existing: package and dependencies
+├── src/                                   # Existing
+│   └── istamer/                           # Existing
+│       ├── domain/                        # Existing: business concepts and rules
+│       │   ├── models.py                  # Existing
+│       │   ├── enums.py                   # Existing
+│       │   ├── impact.py                  # Existing
+│       │   ├── planning.py                # Existing
+│       │   └── validation.py              # Existing
+│       ├── application/                   # Existing: use cases and contracts
+│       │   ├── web_services.py            # Existing: demo management workflows
+│       │   ├── services.py                # Existing
+│       │   ├── authorization.py           # Existing
+│       │   └── ports.py                   # Existing
+│       ├── infrastructure/                # Existing: storage and security details
+│       │   ├── database.py                # Existing
+│       │   ├── repositories.py            # Existing
+│       │   ├── authentication.py          # Existing
 │       │   └── notifications.py           # Proposed
-│       ├── ui/                            # Proposed: Streamlit pages and views
+│       ├── ui/                            # Existing: Streamlit pages and views
 │       │   ├── pages/                     # Proposed
-│       │   └── presentation.py            # Proposed
+│       │   └── presentation.py            # Existing
+│       ├── web/                          # Existing: Flask routes, HTML, local CSS/JS
+│       │   ├── __init__.py
+│       │   ├── templates/
+│       │   └── static/
 │       └── scheduler.py                   # Proposed: scheduler process entry point
 ├── tests/                                 # Existing
 │   ├── tests-001.md                      # Existing: documented acceptance tests
-│   └── test_*.py                         # Proposed: automated Pytest files
+│   └── test_*.py                         # Existing: automated Pytest files
 ├── docs/
 │   ├── PRODUCT.md                         # Existing
+│   ├── WEB_IMPLEMENTATION.md              # Existing: implementation and test limits
 │   ├── ARCHITECTURE.md                    # Existing
 │   ├── decisions/
 │   │   ├── ADR-001-rule-based-system.md   # Existing
@@ -63,13 +70,13 @@ istamer/
     └── 001-continuity-planning.md         # Existing
 ```
 
-`domain` must not depend on Streamlit or SQLite. `application` coordinates workflows through service and repository contracts. `infrastructure` implements persistence and authentication. Streamlit pages call application services and present results; they do not contain business rules or direct SQL.
+`domain` must not depend on UI frameworks or SQLite. `application` coordinates workflows through service and repository contracts. `infrastructure` implements persistence and authentication. Flask routes and the Streamlit fallback call application services and present results; they do not contain business rules or direct SQL.
 
 ## 3. Components and responsibilities
 
 | Component | Responsibility |
 |---|---|
-| **Streamlit UI** | Navigation, forms, display, and collection of user actions. Calls application services. |
+| **Web UI (Flask/Jinja) and Streamlit fallback** | Navigation, forms, display, and collection of user actions. Calls application services. |
 | **Authentication** | Internal account creation, secure password hashing, password reset, and session identity. Plain-text passwords are never stored. |
 | **Authorization** | Application-level role and scope checks for Administrators, Team Leaders, and Employees, following ADR-003 and R43. Users cannot set or change their own roles or permissions. |
 | **Application layer** | Use-case orchestration and authorization checks for each operation. |
@@ -148,7 +155,7 @@ Use foreign keys and uniqueness constraints for data integrity. Active plan memb
 8. If final validation fails, block all operational changes, invalidate approval, and set the plan to `REVIEW_REQUIRED` as required by R37. If validation succeeds, commit all approved operational changes, execution status, and required audit records in one SQLite transaction. On a technical execution failure, roll back operational changes; after rollback, a separate safe persistence transaction records `EXECUTION_FAILED`, invalidates approval for execution, and records the privacy-safe failure audit information required by R39. The application must not claim the failure was recorded if that follow-up persistence also fails; it must surface the persistence problem for recovery.
 9. If execution committed successfully, notification processing begins. A notification failure never undoes execution or causes the plan to execute again.
 
-### Proposed notification approach
+### Existing notification approach
 
 SQLite-backed in-app notifications, potentially using an outbox, are a proposed V1 approach pending confirmation of OD10. The delivery channel and notification recovery details, including whether and how an outbox is used, remain unresolved under OD10.
 
@@ -167,10 +174,10 @@ The exact transaction mode, lock handling, busy timeout, scheduler cadence, time
 1. Check the product definition, accepted ADRs, feature specification, and detailed requirements. Identify applicable requirement IDs and acceptance criteria.
 2. If behavior is missing or a proposed change affects approved behavior, resolve it in the authoritative requirements/decision docs before implementation. Do not infer a business rule.
 3. Agree on domain inputs, outputs, invariants, service contract data, authorization, and failure outcomes.
-4. Implement domain behavior independently from Streamlit and SQLite, then expose it through an application service.
+4. Implement domain behavior independently from UI frameworks and SQLite, then expose it through an application service.
 5. Add only required persistence through repositories and preserve transaction, privacy, audit, and data-integrity requirements.
 6. Add Pytest coverage for the rule, service authorization, persistence/rollback, and relevant scheduler behavior.
-7. Build the Streamlit interaction against the agreed service contract. UI visibility is not a substitute for service authorization.
+7. Build the Flask interaction against the agreed service contract. UI visibility is not a substitute for service authorization.
 8. Update traceability and run the agreed checks.
 
 ## 9. Run and test
@@ -182,7 +189,7 @@ python -m istamer.scheduler
 pytest
 ```
 
-Run the scheduler as a separate process from Streamlit, configured to use the same persistent SQLite database. Use fictional employee data in development, testing, and demonstrations as required by ADR-003.
+When implemented, run the scheduler as a separate process from the web server, configured to use the same persistent SQLite database. Use fictional employee data in development, testing, and demonstrations as required by ADR-003.
 
 ## 10. Traceability
 
@@ -207,3 +214,7 @@ The following details remain unresolved and are not decided here:
 - Scheduler cadence, timezone handling, and process coordination.
 - SQLite transaction configuration and durable database backup/recovery.
 - Final service contract data shapes and integration details between the frontend and backend.
+
+## 12. Local web migration implementation
+
+See [web implementation notes](WEB_IMPLEMENTATION.md) for the actual routes, fixture-only decisions, verification outcomes and gaps. This migration changes the UI technology, not the accepted ADRs or business requirements. The independent Brain review recorded in EVIDENCE.md predates the migration.

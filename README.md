@@ -1,73 +1,60 @@
 # Istamer | استمرّ
 
-Istamer is a business continuity platform for Palestinian organizations. This repository contains the completed Project Brain and a **local fictional prototype**, not a production-ready implementation of all requirements.
+Business continuity for Palestinian organizations: identify operational disruptions, review safe rule-based alternatives, and keep human approval in control. This is a **fictional local demonstration**, not a production-ready system or a completed implementation of every acceptance criterion.
 
-## Quick start (Windows PowerShell)
+## Run the web application (Windows PowerShell)
 
-Use Python 3.10 or newer. Open a terminal in the project root (the folder containing `app.py` and `pyproject.toml`).
+Open the root folder containing `web_app.py` and `pyproject.toml`. If `.venv` already exists, reuse it. Otherwise create it with `python -m venv .venv`.
 
 ```powershell
-python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe web_app.py
+```
+
+Open http://127.0.0.1:5000. Keep the terminal running; stop it with Ctrl+C. On macOS/Linux use `.venv/bin/python` instead. The interface uses Flask and Jinja, plain HTML, locally stored CSS, SVG icons and JavaScript (no CDN required at runtime). No API keys are needed. Flask must be installed before running; route tests must not remain skipped for final web verification.
+
+The previous Streamlit entry point remains available:
+
+```powershell
 .\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
 ```
 
-Open the local URL printed by Streamlit. Leave that terminal running. In a second terminal, run:
+The Flask app uses its own `data/web-demo.sqlite3`; Streamlit uses `data/demo.sqlite3`. These files are created locally and Git-ignored. To reset a fictional scenario, stop the corresponding application, then delete **only its generated database** and restart. Never delete the source or `.git` directory. Never enter real employee information or deploy this demo publicly.
 
-```powershell
-.\.venv\Scripts\python.exe -m pytest -q
-```
-
-On macOS/Linux use `.venv/bin/python` instead. The application creates `data/demo.sqlite3` automatically. It is local and Git-ignored. To reset the fictional demonstration, stop the application and delete **only** that generated database file; restart the app to recreate it. Do not delete other project files. Never import real employee data or deploy this prototype publicly.
-
-## Fictional demo accounts
-
-All use the deliberately public **demo-only** password. Passwords are hashed in SQLite. These are not production credentials.
+## Fictional sign-in accounts
 
 | Account | Role |
 |---|---|
 | A01 | Administrator |
-| L01 | Team leader |
+| L01 | Operations team leader |
 | E01–E06 | Employees |
 
-## Demo walkthrough
+All fictional accounts use password `demo-only`. A newly created demo employee receives the same demo password. This is deliberately public, local-only demonstration data, never a production authentication design. Account passwords are hashed in SQLite. Web sessions use a process-local random signing secret by default, POST CSRF checks, server-side role checks and HTTP-only, SameSite cookies. Production identity, TLS, rate limiting and retention remain open.
 
-The fictional clock is fixed at 08:05 on 14 January 2027, matching the documented acceptance-test fixture. Demo shift 08:00–16:00, two active tasks per employee, 480-minute confirmation validity. These are fixture values, not production defaults or approved resolutions of open decisions.
+## Demonstration workflow
 
-1. Sign in as A01. The overview, Employees and Tasks tabs show fictional records and disruptions already reflected in the fixture.
-2. Under Continuity plans, select **K01 and K02** only; generate a plan. K01 should propose remote work with E01, while K02 requires manual review because no available qualified replacement exists.
-3. Review the reasons and check the explicit whole-version approval box. Select Approve & Execute. The approved remote arrangement should be committed; K02 remains unresolved. No actual notification is sent.
-4. Under Tasks, verify the changed arrangement. Sign out and sign in as E01 to view that employee's tasks or confirm their own availability. The new confirmation does not authorize a new assignment automatically.
-5. For a reassignment demo, reset the database, choose K03 and K04, generate a plan, and review the recommendations. Before executing, sign in as the recommended replacement employee, confirm UNAVAILABLE, then return as A01 and approve the previously proposed version. Final validation must block the invalid plan.
+The initial fictional date is 14 January 2027 at 08:05. Shift, capacity and validity values are fixture inputs, not approved production defaults.
 
-## Code ownership and handoff
+1. Sign in as A01; review the overview, Employees, Tasks and Disruptions pages. The initial fixture contains a verified assignee-specific disruption affecting K01–K04.
+2. Open Continuity plans. Select K01 and K02, then Generate plan. K01 should suggest remote work for E01; K02 remains unresolved because no suitable confirmed replacement exists. Review the explanations.
+3. Check the whole-version approval box and select Approve & execute. The system revalidates and commits valid operational changes together. K02 is unchanged. The task itself is not marked completed by execution.
+4. Inspect Tasks and Activity log. Sign out and sign in as E01. Review Approved changes and confirm your own availability. This change history is not notification delivery.
+5. To exercise a new disruption, record an assignee-specific verified fictional obstacle from Disruptions, sign in as the affected employee to reconfirm, then return to A01 and generate/reassess a plan. Do not enter real circumstances or private information.
+6. For a revalidation demonstration, select K03/K04 and generate a plan. Sign in as the recommended replacement, confirm UNAVAILABLE, return as A01 and approve the old version. Final validation should prevent invalid execution.
+7. For reporting, advance the simulated clock in Settings, record actual fictional task completion in Tasks, and review Reports. The original deadline is never replaced in the primary metric. N/A means no eligible due tasks.
+8. Sign in as L01 to see only team-scoped employees, tasks and proposal summaries; L01 cannot approve plans or manage organization settings.
 
-- **Lara:** `src/istamer/domain/`, `application/`, `infrastructure/`, and `tests/test_prototype.py` — strengthen the domain rules and service contracts, review transaction handling, expand the tests.
-- **Sewar:** `app.py`, `src/istamer/ui/` — run the UI, improve accessibility and visual polish, exercise the real service calls.
-- **Together:** keep the API stable or coordinate changes, review unresolved decisions, run integration checks, update STATUS and actual acceptance results.
+## Code ownership and next steps
 
-The UI calls `Services` in `src/istamer/application/services.py`. Domain code has no Streamlit or SQLite dependency. SQLite storage and fixture setup live in infrastructure. This is a starting implementation, not a final database or service contract.
+- Lara (frontend): `src/istamer/web/templates/`, `src/istamer/web/static/` — review usability, accessibility and mobile layout; test every route and form.
+- Sewar (backend): `domain/`, `application/`, `infrastructure/`, `tests/` — review mandatory rules, schema and unresolved behavior; run and extend tests.
+- Together: review `web_app.py` and Flask routes in `src/istamer/web/__init__.py`, keep service interfaces aligned, run integration checks and update the actual results before submission.
 
-## Actual verification and limitations
+Read [architecture](docs/ARCHITECTURE.md) and [web implementation notes](docs/WEB_IMPLEMENTATION.md). The detailed requirements, product definition and accepted ADRs are authoritative; implementation notes do not change the requirements. Historical Brain evidence and original acceptance-test specification are preserved.
 
-The 13 tests in `tests/test_prototype.py` were executed successfully in the build environment (13 passed). They check selected **prototype** behaviors inspired by T01–T12 and an additional permission/login scenario. This does NOT mean every original acceptance test passes: notification delivery is not implemented; the exact timing of T09 between approval and revalidation is not reproduced (a changed confirmation is tested before approval); the injected rollback test covers a simulated write failure; manual UI checks have not been run. The original `tests/tests-001.md` remains unchanged, with official cases Pending until the team verifies every expected outcome.
+## Actual verification
 
-Streamlit was not installed in the build environment, so browser/UI execution was not verified. Installation on the team's machines requires access to Python package downloads. Python syntax and backend tests were checked locally.
-
-### Implemented in the prototype
-
-- Fictional local SQLite persistence and hashed demo-account login; basic admin, employee and team-leader access checks.
-- Employee-owned confirmation, simple shift/validity checks and impact classification.
-- Deterministic planning for the constrained single-shift fixture: remote work first, limited rescheduling and reassignment, unresolved tasks and partial plans.
-- Skill and capacity checks, basic deterministic ranking, plan versioning, explicit administrator approval, current-state revalidation, transactional execution and simulated rollback.
-- Basic Streamlit screens using actual application services, not a separate mock backend.
-
-### Not complete / deferred
-
-- OD10 delivery and recovery, outbox and all actual notifications; UI status messages and execution audit records are not notifications. No notification success is claimed.
-- Scheduler, automatic confirmation requests/reminders/reassessment, automatic cancellation and consolidation of overlapping plans (overlap is blocked conservatively), and automatic event-driven regeneration.
-- Multi-day/conditional scheduling, permitted extensions and complete deadline history, preventive action justification, full task management, verified disruption/qualification workflows, metric history and reporting. Unsupported actions are not executed.
-- Full company settings management, employee/department/qualification administration, team plan views, retention/deletion/backup policy, production authentication/session management and full audit of sensitive reads. All records are fictional; the account IDs passed to internal service methods are trusted local UI session context, not independently authenticated API credentials.
-- Complete domain validation, real-world safety verification, concurrency stress tests, final service interfaces and database design. The demo uses pre-established fictional safety flags and an assignee-specific obstacle; it must never be used to make real travel or employment decisions.
-
-All implementation choices (including the demo database shape, single-day time representation and local account handling) are prototype proposals, not approval of OD1–OD7 or OD9–OD12. Authoritative documents are unchanged. The Project Brain 12/12 result predates this implementation and does not certify runtime behavior. Read `CLAUDE.md` and its references before extending the prototype.
+- Previous Streamlit runtime: team reported successful login, generation and execution; 13 tests passed on Windows in 14.88 seconds.
+- New build: **22 passed, 1 skipped** in 18.22 seconds. These are 13 original prototype tests plus 9 additional service tests. Flask route-test module skipped because the environment lacks Flask and the package could not be downloaded. Jinja rendered 20 page/role combinations using actual fixture contexts; Python compilation and JavaScript syntax checks passed. This is not verification of a running Flask server or every browser workflow.
+- The 12 documented original acceptance cases remain pending full verification. No actual delivery, scheduler recovery or multi-day support is claimed. See the implementation notes for gaps and proposed fixture conventions.

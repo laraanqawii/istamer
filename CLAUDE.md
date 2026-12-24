@@ -12,7 +12,7 @@ Istamer helps Palestinian organizations maintain operations during disruptions t
 4. Require authorized human approval and final validation before operational execution, as defined by ADR-002.
 5. Keep employee safety, privacy, confirmed availability, and least-privilege access mandatory, as defined by ADR-003.
 6. Preserve the approved plan lifecycle, atomic execution, rollback, audit, and concurrency requirements.
-7. Keep business logic independent of Streamlit and persistence; enforce authorization in application logic.
+7. Keep business logic independent of UI frameworks and persistence; enforce authorization in application logic.
 8. Use fictional employee data; distinguish documented expectations from test results; update STATUS.md and relevant documentation after work.
 
 ## Where to find things
@@ -32,3 +32,4 @@ Istamer helps Palestinian organizations maintain operations during disruptions t
 | Documented acceptance tests | `tests/tests-001.md` |
 | System architecture | `docs/ARCHITECTURE.md` |
 | Reusable continuity plan review skill | `.claude/skills/review-continuity-plan/SKILL.md` |
+| Web implementation, verification and limits | `docs/WEB_IMPLEMENTATION.md` |

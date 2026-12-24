@@ -11,16 +11,16 @@ Last updated: 2026-12-24
 - Documented final verification evidence in [EVIDENCE.md](EVIDENCE.md).
 
 ## In progress
-- Local fictional prototype added; 13 prototype Pytest checks passed (not full acceptance validation).
-- Streamlit runtime and complete acceptance scenarios await team testing; implementation remains partial.
+- Streamlit prototype ran on Windows; 13 tests passed in 14.88s. Flask/HTML migration and demo management workflows added.
+- Build: 22 backend tests passed; Flask route suite skipped (dependency unavailable). Templates rendered with Jinja; live web testing pending.
 
 ## Next
-1. Run the prototype locally and review it against the approved requirements.
-2. Resolve necessary open decisions, complete missing behavior, and execute acceptance tests.
+1. Install Flask and run the web app and route tests locally.
+2. Resolve open decisions, test acceptance scenarios and document remaining gaps.
 3. Fix defects, document actual results, and prepare the demonstration.
 
 ## Blocked / Waiting
-- No blockers have been reported. O01 and O02 remain non-blocking optional improvements.
+- Flask unavailable in build environment; team can install locally. O01 and O02 remain optional.
 
 ## Open Questions
 - Disruption verification, time calculations, notification recovery, and notification delivery channels (OD10) remain unresolved.
