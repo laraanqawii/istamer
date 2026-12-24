@@ -19,6 +19,7 @@ def save_plan(c,p):
     put(c,'plans',p.id,p); put(c,'versions',f'{p.id}:{p.version}',p)
 class Services:
     def __init__(self,db): self.db=db
+    def effective_now(self,c,now): return now
     def login(self,username,password):
         with self.db.transaction() as c:
             row=all_rows(c,'accounts').get(username)
@@ -52,25 +53,29 @@ class Services:
             put(c,'employees',e.id,replace(e,confirmed_at=None)); audit(c,'VERIFIED_DEMO_OBSTACLE',user,now,task_id=task_id)
     def generate(self,user,selected=None,now=485):
         with self.db.transaction() as c:
+            now=self.effective_now(c,now)
             require_admin(self.actor(c,user)); em,ts,s=load(c)
             acts,unresolved=generate(ts,em,s,now,selected)
             if not acts and not unresolved: return None
             scope={a.task_id for a in acts}|set(unresolved)
             for p in all_rows(c,'plans').values():
-                if p['status'] in ACTIVE and scope & ({a['task_id'] for a in p['actions']}|set(p['unresolved'])): raise ValueError('Overlapping active plan: review existing plan. Automatic consolidation not implemented.')
+                if p['status'] in ACTIVE and scope & ({a['task_id'] for a in p['actions']}|set(p['unresolved'])): raise ValueError('Overlapping active plan: review the existing plan. Do not create duplicate active membership.')
             p=Plan(uuid4().hex[:12],1,acts,unresolved,'PENDING_APPROVAL' if acts else 'REVIEW_REQUIRED'); save_plan(c,p); audit(c,'PLAN_GENERATED',user,now,plan_id=p.id,version=p.version); return p
     def modify(self,user,pid,version,actions,now=485):
         with self.db.transaction() as c:
+            now=self.effective_now(c,now)
             require_admin(self.actor(c,user)); em,ts,s=load(c); p=plan_obj(all_rows(c,'plans')[pid])
             if p.version!=version or p.status not in ACTIVE: raise ValueError('Outdated or inactive plan.')
             old_scope={a.task_id for a in p.actions}|set(p.unresolved)
             if not {a.task_id for a in actions}<=old_scope: raise ValueError('Adding new scope not supported.')
             unresolved={k:v for k,v in p.unresolved.items() if k not in {a.task_id for a in actions}}
             for k in old_scope-{a.task_id for a in actions}: unresolved.setdefault(k,'Removed during administrator review.')
+            if actions==p.actions and unresolved==p.unresolved: return p
             errors=validate(actions,ts,em,s,now); p=Plan(pid,version+1,actions,unresolved,'REVIEW_REQUIRED' if errors else 'PENDING_APPROVAL',errors); save_plan(c,p); audit(c,'PLAN_MODIFIED',user,now,plan_id=pid,version=p.version); return p
     def reject(self,user,pid,version,reason,now=485):
         if not reason.strip(): raise ValueError('Enter an operational reason for rejecting this plan.')
         with self.db.transaction() as c:
+            now=self.effective_now(c,now)
             require_admin(self.actor(c,user)); p=plan_obj(all_rows(c,'plans')[pid]);
             if p.version!=version or p.status not in ACTIVE: raise ValueError('Outdated or inactive plan.')
             p.status='REJECTED'; put(c,'plans',pid,p); audit(c,'REJECTED',user,now,plan_id=pid,version=version,reason=reason); return p
@@ -78,24 +83,40 @@ class Services:
         attempted=False
         try:
             with self.db.transaction() as c:
+                now=self.effective_now(c,now)
                 require_admin(self.actor(c,user)); p=plan_obj(all_rows(c,'plans')[pid])
                 if p.version!=version: raise ValueError('This plan version is outdated. Review the latest version before approval.')
                 if p.status not in ('PENDING_APPROVAL','EXECUTION_FAILED'): raise ValueError('Outdated or non-executable plan.')
                 em,ts,s=load(c); attempted=True
                 audit(c,'APPROVAL_ATTEMPT',user,now,plan_id=pid,version=version)
                 errors=validate(p.actions,ts,em,s,now)
+                if not errors and any(a.kind=='EXTEND' for a in p.actions):
+                    # Conservatively require the earliest extension to remain the current deterministic recommendation.
+                    fresh,_=generate(ts,em,s,now,{a.task_id for a in p.actions}|set(p.unresolved))
+                    by_id={a.task_id:a for a in fresh}
+                    for a in p.actions:
+                        if a.kind=='EXTEND' and by_id.get(a.task_id)!=a:
+                            errors.append(f'{a.task_id}: extension no longer matches the earliest valid current recommendation; reassess the plan.')
                 if errors:
                     p.status='REVIEW_REQUIRED'; p.errors=errors; put(c,'plans',pid,p); audit(c,'APPROVAL_INVALIDATED',user,now,plan_id=pid,version=version); return p
                 state=projected(ts,p.actions)
+                changes=[]
                 for i,a in enumerate(p.actions,1):
-                    put(c,'tasks',a.task_id,state[a.task_id])
+                    before=ts[a.task_id]; after=state[a.task_id]
+                    original=before.original_deadline if before.original_deadline is not None else before.deadline
+                    history=list(before.extension_history)
+                    if a.new_deadline is not None:
+                        history.append(dict(old_deadline=before.deadline,new_deadline=after.deadline,reason=a.reason,plan_id=pid,version=version,actor=user,minute=now))
+                    after=replace(after,original_deadline=original,extension_history=history,affected_critical=before.affected_critical or before.critical)
+                    put(c,'tasks',a.task_id,after)
+                    changes.append(dict(task_id=a.task_id,previous_employee=before.employee_id,employee_id=after.employee_id,arrangement=after.arrangement,start=after.start,end=after.end,deadline=after.deadline))
                     if _test_fail_after==i: raise RuntimeError('Injected test write failure')
-                p.status='EXECUTED'; p.errors=[]; put(c,'plans',pid,p); audit(c,'EXECUTED',user,now,plan_id=pid,version=version,approval_minute=now,execution_minute=now,notification='NOT DELIVERED: OD10 unresolved')
+                p.status='EXECUTED'; p.errors=[]; put(c,'plans',pid,p); audit(c,'EXECUTED',user,now,plan_id=pid,version=version,approval_minute=now,execution_minute=now,notification='NOT DELIVERED: OD10 unresolved',changes=changes)
                 return p
         except (RuntimeError, __import__('sqlite3').Error):
             if not attempted: raise
             with self.db.transaction() as c:
                 p=plan_obj(all_rows(c,'plans')[pid]);
                 if p.version==version and p.status!='EXECUTED':
-                    p.status='EXECUTION_FAILED'; p.errors=['Execution failed. All operational changes were rolled back. Review and approve the plan again before retrying.']; put(c,'plans',pid,p); audit(c,'EXECUTION_FAILED',user,now,plan_id=pid,version=version,approval_invalidated=True)
+                    audit(c,'APPROVAL_ATTEMPT_ROLLED_BACK',user,now,plan_id=pid,version=version); p.status='EXECUTION_FAILED'; p.errors=['Execution failed. All operational changes were rolled back. Review and approve the plan again before retrying.']; put(c,'plans',pid,p); audit(c,'EXECUTION_FAILED',user,now,plan_id=pid,version=version,approval_invalidated=True)
                 return p

@@ -8,8 +8,10 @@ def current_status(employee, now, settings):
 
 def impact(task, employee, now, settings):
     status = current_status(employee, now, settings)
-    if task.obstacle or status == 'UNAVAILABLE' or (task.arrangement == 'ONSITE' and not employee.workplace_access) or (task.arrangement == 'REMOTE' and status == 'AVAILABLE' and not employee.remote_ready):
+    if task.obstacle or status == 'UNAVAILABLE':
         return 'AFFECTED'
     if status == 'UNKNOWN':
         return 'AT_RISK'
+    if (task.arrangement == 'ONSITE' and not employee.workplace_access) or (task.arrangement == 'REMOTE' and not employee.remote_ready):
+        return 'AFFECTED'
     return 'UNAFFECTED'

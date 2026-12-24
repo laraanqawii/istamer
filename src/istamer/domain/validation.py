@@ -1,12 +1,17 @@
+"""Deterministic validation for the explicitly single-day fictional prototype."""
 from dataclasses import replace
 from .impact import current_status, impact
+
 
 def projected(tasks, actions):
     result = dict(tasks)
     for a in actions:
         t = result[a.task_id]
-        result[a.task_id] = replace(t, employee_id=a.employee_id, start=a.start, end=a.end, arrangement=a.arrangement, obstacle=False)
+        result[a.task_id] = replace(t, employee_id=a.employee_id, start=a.start, end=a.end,
+            arrangement=a.arrangement, obstacle=False,
+            deadline=a.new_deadline if a.new_deadline is not None else t.deadline)
     return result
+
 
 def validate(actions, tasks, employees, settings, now):
     errors = []
@@ -19,18 +24,26 @@ def validate(actions, tasks, employees, settings, now):
         if not t.active or impact(t, employees[t.employee_id], now, settings) != 'AFFECTED': errors.append(f'{a.task_id}: no verified current obstacle for this supported scenario.')
         if current_status(e, now, settings) != 'AVAILABLE': errors.append(f'{a.employee_id}: missing current AVAILABLE confirmation.')
         if t.skill not in e.skills: errors.append(f'{a.employee_id}: missing qualification {t.skill}.')
-        if a.kind not in ('REMOTE','RESCHEDULE','REASSIGN'): errors.append('Unsupported action.')
+        if a.kind not in ('REMOTE','RESCHEDULE','REASSIGN','EXTEND'): errors.append('Unsupported action.')
+        if a.arrangement not in ('ONSITE','REMOTE'): errors.append('Unsupported arrangement.')
         if a.kind == 'REMOTE' and (a.employee_id != t.employee_id or a.arrangement != 'REMOTE'): errors.append('Invalid remote action.')
         if (a.start,a.end)!=(t.start,t.end) and not t.flexible_slot: errors.append('Fixed task slot.')
         if a.kind == 'RESCHEDULE' and (a.employee_id != t.employee_id or a.arrangement != t.arrangement or (a.start,a.end)==(t.start,t.end)): errors.append('Invalid rescheduling.')
         if a.kind == 'REASSIGN' and a.employee_id == t.employee_id: errors.append('Invalid reassignment.')
-        if a.kind != 'REMOTE' and a.arrangement != t.arrangement: errors.append('Unsupported arrangement change.')
+        if a.kind not in ('REMOTE','EXTEND') and a.arrangement != t.arrangement: errors.append('Unsupported arrangement change.')
+        deadline=t.deadline
+        if a.kind=='EXTEND':
+            original=t.original_deadline if t.original_deadline is not None else t.deadline
+            if (not t.deadline_changeable or not t.flexible_slot or a.new_deadline is None or a.new_deadline != a.end or not t.deadline < a.end <= min(1440,original+settings.max_extension_minutes)):
+                errors.append(f'{a.task_id}: fixed deadline, invalid extension or cumulative limit exceeded.')
+            else: deadline=a.new_deadline
+            if a.arrangement!=t.arrangement and not (a.employee_id==t.employee_id and a.arrangement=='REMOTE'): errors.append('Unsupported extension arrangement.')
+        elif a.new_deadline is not None: errors.append('Only an extension may change the deadline.')
         if a.arrangement == 'REMOTE' and not (e.remote_ready and e.remote_supported and t.remote_supported): errors.append(f'{a.task_id}: remote readiness or support missing.')
         if a.arrangement == 'ONSITE' and (not e.workplace_access or t.obstacle):
-            # obstacle denotes original assignee-specific obstacle in this demo, not site-wide safety.
             if not e.workplace_access or a.employee_id == t.employee_id: errors.append(f'{a.task_id}: workplace access not confirmed.')
         expiry = min(e.shift_end, (e.confirmed_at or 0)+settings.validity_minutes)
-        if not (max(now,e.shift_start) <= a.start < a.end <= min(t.deadline,expiry)) or a.end-a.start != t.end-t.start:
+        if not (max(now,e.shift_start) <= a.start < a.end <= min(deadline,expiry)) or a.end-a.start != t.end-t.start:
             errors.append(f'{a.task_id}: schedule, duration or confirmation coverage invalid.')
     if errors: return errors
     state = projected(tasks, actions)
