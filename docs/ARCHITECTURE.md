@@ -6,46 +6,53 @@
 
 Istamer analyzes operational disruptions and proposes alternative work arrangements. Authorized administrators review proposals. Operational changes require explicit approval, final revalidation, and successful execution.
 
-Version 1 uses Python, Streamlit, SQLite, internal accounts with role-based authorization, a separate lightweight Python scheduler, in-app notifications stored in SQLite, and Pytest. Multi-tenant hosting, email and external notification services, and external scheduling services are out of scope.
+Version 1 uses Python, Streamlit, SQLite, internal accounts with role-based authorization, a separate lightweight Python scheduler, and Pytest. SQLite-backed in-app notifications are a proposed V1 approach pending confirmation of OD10. Multi-tenant hosting and external scheduling services are out of scope.
 
 The approved product definition, accepted ADRs, feature specification, and detailed requirements are authoritative for business behavior. This document defines component boundaries and proposed implementation structure; it does not replace or extend those rules.
 
 ## 2. Project structure
 
-Existing Project Brain and requirements documents are marked **Existing**. Application source and test paths are **Proposed**.
+Existing Project Brain and requirements documents are marked **Existing**. `tests/tests-001.md` contains documented acceptance tests; automated Pytest files are **Proposed**. All unimplemented application source paths are **Proposed**.
 
 ```text
 istamer/
+├── .claude/                                              # Existing
+│   └── skills/                                           # Existing
+│       └── review-continuity-plan/
+│           └── SKILL.md                                  # Existing: reusable review skill
 ├── CLAUDE.md                              # Existing: project identity and purpose
 ├── README.md                              # Existing: project summary
+├── STATUS.md                              # Existing: current project status
 ├── EVIDENCE.md                            # Existing: Project Brain evidence
 ├── app.py                                 # Proposed: Streamlit entry point
 ├── pyproject.toml                         # Proposed: package and dependencies
-├── src/
-│   └── istamer/
+├── src/                                   # Proposed
+│   └── istamer/                           # Proposed
 │       ├── domain/                        # Proposed: business concepts and rules
-│       │   ├── models.py
-│       │   ├── enums.py
-│       │   ├── impact.py
-│       │   ├── planning.py
-│       │   └── validation.py
+│       │   ├── models.py                  # Proposed
+│       │   ├── enums.py                   # Proposed
+│       │   ├── impact.py                  # Proposed
+│       │   ├── planning.py                # Proposed
+│       │   └── validation.py              # Proposed
 │       ├── application/                   # Proposed: use cases and contracts
-│       │   ├── services.py
-│       │   ├── authorization.py
-│       │   └── ports.py
+│       │   ├── services.py                # Proposed
+│       │   ├── authorization.py           # Proposed
+│       │   └── ports.py                   # Proposed
 │       ├── infrastructure/                # Proposed: storage and security details
-│       │   ├── database.py
-│       │   ├── repositories.py
-│       │   ├── authentication.py
-│       │   └── notifications.py
+│       │   ├── database.py                # Proposed
+│       │   ├── repositories.py            # Proposed
+│       │   ├── authentication.py          # Proposed
+│       │   └── notifications.py           # Proposed
 │       ├── ui/                            # Proposed: Streamlit pages and views
-│       │   ├── pages/
-│       │   └── presentation.py
+│       │   ├── pages/                     # Proposed
+│       │   └── presentation.py            # Proposed
 │       └── scheduler.py                   # Proposed: scheduler process entry point
-├── tests/                                 # Proposed: automated test suite
+├── tests/                                 # Existing
+│   ├── tests-001.md                      # Existing: documented acceptance tests
+│   └── test_*.py                         # Proposed: automated Pytest files
 ├── docs/
 │   ├── PRODUCT.md                         # Existing
-│   ├── ARCHITECTURE.md                    # Proposed document
+│   ├── ARCHITECTURE.md                    # Existing
 │   ├── decisions/
 │   │   ├── ADR-001-rule-based-system.md   # Existing
 │   │   ├── ADR-002-human-approval.md      # Existing
@@ -69,7 +76,7 @@ istamer/
 | **Domain layer** | Deterministic impact analysis, planning rules, eligibility, explanations, and validation, independent of UI and storage. |
 | **Persistence** | SQLite repositories, transactions, and data-integrity enforcement. |
 | **Scheduler** | Finds due time-based work and invokes application services. Contains no duplicate business logic. |
-| **Notification service** | Persists in-app notification work and records notices after relevant events. Execution notices are processed only after the operational transaction commits. |
+| **Notification service** | Handles notification work after relevant events. SQLite-backed in-app notifications are a proposed V1 approach pending OD10. Execution notices are processed only after the operational transaction commits. |
 | **Pytest suite** | Tests domain behavior, service authorization, persistence, rollback, scheduler recovery, and integration boundaries. |
 
 The UI may hide controls based on roles, but authorization must also be enforced in application services.
@@ -122,7 +129,7 @@ This is a logical model, not a final schema. Exact fields, time units, calendars
 | **PlanDecision** | Authorized approval/rejection tied to a specific version, including required decision history. |
 | **DeadlineHistory** | Original and executed deadline-extension history for validation and metrics. |
 | **AuditEvent** | Privacy-minimized sensitive access, modification, deletion, decision, and execution history. |
-| **Notification / NotificationOutbox** | Durable in-app notification work and recipient/event identity, with idempotency state. |
+| **Notification / NotificationOutbox** | Proposed SQLite-backed in-app notification and outbox structures, pending OD10 confirmation of delivery channels and recovery behavior. |
 | **MetricHistory** | Historical values needed to report measures without rewriting prior outcomes. |
 
 Use foreign keys and uniqueness constraints for data integrity. Active plan membership and execution consistency must also be checked in application services and protected by transactions.
@@ -141,19 +148,17 @@ Use foreign keys and uniqueness constraints for data integrity. Active plan memb
 8. If final validation fails, block all operational changes, invalidate approval, and set the plan to `REVIEW_REQUIRED` as required by R37. If validation succeeds, commit all approved operational changes, execution status, and required audit records in one SQLite transaction. On a technical execution failure, roll back operational changes; after rollback, a separate safe persistence transaction records `EXECUTION_FAILED`, invalidates approval for execution, and records the privacy-safe failure audit information required by R39. The application must not claim the failure was recorded if that follow-up persistence also fails; it must surface the persistence problem for recovery.
 9. If execution committed successfully, notification processing begins. A notification failure never undoes execution or causes the plan to execute again.
 
-### Durable in-app notification recovery
+### Proposed notification approach
 
-Use a small SQLite-backed outbox. The successful execution transaction records a notification intent with a stable unique key for the event, plan version, and recipient. The intent becomes visible only when that transaction commits.
+SQLite-backed in-app notifications, potentially using an outbox, are a proposed V1 approach pending confirmation of OD10. The delivery channel and notification recovery details, including whether and how an outbox is used, remain unresolved under OD10.
 
-The scheduler processes pending intents after commit and creates the in-app notification idempotently, then marks the intent complete in the same database transaction. A unique key prevents duplicate notices if processing restarts. Pending intents remain durable for later processing after a restart. This retries notification processing only; it never retries plan execution.
-
-If notification processing cannot complete, preserve the executed plan and report delivery failure according to R47, including M35 where applicable. Exact delivery recovery policy and details remain open under OD10; this mechanism does not add a new business rule.
+Any confirmed approach must follow R47: employee change notifications follow successful whole-plan commitment; later notification failure leaves the plan executed and must never trigger repeated plan execution. Notification failure must be reported according to R47, including M35 where applicable. Administrator notification delivery and handling when no authorized administrator is working also remain unresolved under OD10.
 
 ## 7. SQLite and scheduler
 
 The app and scheduler use the same persistent SQLite database on the hosted instance, through repository implementations. The scheduler calls application services for confirmation expiry, timeout reminders, shift-end cancellation, and next-shift reassessment. It does not independently implement those rules.
 
-Persist processing state so restarts can resume due work without duplicate reminders or notifications. Use transaction boundaries, uniqueness constraints, and current-state rechecks to prevent conflicting plan execution and concurrent overload, as required by R32–R39 and R46–R47.
+Persist scheduler processing state so restarts can resume due time-based work without sending duplicate confirmation reminders. Notification recovery details remain unresolved under OD10. Use transaction boundaries, uniqueness constraints, and current-state rechecks to prevent conflicting plan execution and concurrent overload, as required by R32–R39 and R46–R47.
 
 The exact transaction mode, lock handling, busy timeout, scheduler cadence, timezone treatment, backup process, and deployment process manager need implementation detail. Avoid running multiple scheduler instances against the same database unless coordination is designed and tested.
 
@@ -196,9 +201,9 @@ The references match the requirement IDs and files in the repository. Relative d
 
 The following details remain unresolved and are not decided here:
 
-- Requirements OD1–OD7 and OD9–OD12, including representation and time conventions, disruption verification, plan consolidation ID selection, qualification verification, notification recovery details, metric periods, and retention/permissions/security specifics.
+- Requirements OD1–OD7 and OD9–OD12, including representation and time conventions, disruption verification, plan consolidation ID selection, qualification verification, metric periods, and retention/permissions/security specifics. Under OD10, notification delivery channels, notification recovery details, and handling when no authorized administrator is working remain unresolved.
 - First administrator bootstrap, account creation authority/workflow, password reset recovery, session lifetime, and choice of password-hashing library.
-- Notification display/read behavior and delivery-failure recovery details within R47 and OD10.
+- Notification display/read behavior remains an implementation detail. Any SQLite-backed in-app notification approach is proposed for V1 pending confirmation of OD10.
 - Scheduler cadence, timezone handling, and process coordination.
 - SQLite transaction configuration and durable database backup/recovery.
 - Final service contract data shapes and integration details between the frontend and backend.
