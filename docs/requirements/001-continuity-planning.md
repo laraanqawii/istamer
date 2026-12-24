@@ -137,7 +137,7 @@ Evaluate availability, remote readiness, requirements, priority, deadlines and v
 
 ### R13 — Impact outcomes
 
-Consider AFFECTED and AT_RISK tasks for planning or manual review. Request confirmation or clarification for missing information. Preserve UNAFFECTED assignments and exclude them from alternative planning unless conditions change. Apply R30 for generation and R36 for pending plans.
+Consider AFFECTED and AT_RISK tasks for planning or manual review. Request confirmation or clarification for missing information. Preserve UNAFFECTED assignments and exclude them from alternative planning unless conditions change. Apply R30 for generation and R36 for active, unexecuted plans.
 
 <a id="r14"></a>
 
@@ -288,7 +288,9 @@ On administrator request generate a new unique plan using latest confirmed infor
 
 ### R36 — Cancellation and partial resolution
 
-Automatically cancel a PENDING_APPROVAL plan when reliable current information confirms all tasks UNAFFECTED, existing arrangements remain feasible and no unresolved risk needs preventive action. Silence, expiration and unverified information cannot establish resolution. Record reason and time, preserve history, notify the authorized administrator, clear obsolete flags and leave actual arrangements unchanged. Never reactivate, approve or execute a CANCELLED plan. Analyze later disruptions anew.
+Automatically cancel an active, unexecuted plan (PENDING_APPROVAL, REVIEW_REQUIRED or EXECUTION_FAILED) only when current, reliable operational information confirms that all associated tasks are UNAFFECTED, existing arrangements remain feasible and no unresolved operational risk requires intervention. Silence, expiration and unverified information cannot establish resolution.
+
+Set CANCELLED, record the cancellation reason and timestamp, invalidate any remaining approval, release active task membership and clear obsolete flags. Preserve all previous versions, decisions, approval records and execution failure history. Notify the authorized administrator with M31 and leave existing operational arrangements unchanged. Disable approval, execution and retry. Never reactivate a CANCELLED plan. Cancelling an EXECUTION_FAILED plan never authorizes an automatic retry. Leave previously executed plans unchanged. Analyze later disruptions anew.
 
 If only some tasks recover, remove unnecessary proposals, reassess remaining tasks, eligibility and capacity, and apply R31–R33. Never reverse executed changes automatically. Restoration requires a new validated, explicitly approved plan.
 
@@ -738,11 +740,11 @@ Replace placeholders only with verified, permitted operational details. Apply R4
 
 **Related Rules** [R12](#r12), [R36](#r36)
 
-**Given** reliable evidence all pending tasks are UNAFFECTED and current arrangements feasible
+**Given** an active, unexecuted plan in PENDING_APPROVAL, REVIEW_REQUIRED or EXECUTION_FAILED
 
-**When** reevaluation confirms no remaining risk
+**When** current, reliable operational information confirms that all associated tasks are UNAFFECTED, existing arrangements remain feasible and no unresolved operational risk requires intervention
 
-**Then** set CANCELLED, send M31 and leave operations unchanged.
+**Then** set CANCELLED, record the reason and timestamp, invalidate any remaining approval, release active task membership, clear obsolete flags and disable approval, execution and retry. Preserve all previous versions, decisions, approval records and execution failure history. Send M31 to the authorized administrator. Leave existing operational arrangements and previously executed plans unchanged.
 
 ### AC35 — Partial resolution
 
