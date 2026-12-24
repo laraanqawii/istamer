@@ -607,3 +607,151 @@ Four distinct problems were reported.
 - No software tests were executed.
 
 **A follow-up review is required after corrections.**
+
+# Corrections and Retesting
+
+- **Project:** Istamer
+- **Date:** 2026-12-24
+- **Tool:** OpenAI Codex
+
+**Evidence note:** This section is a structured summary of the actual retest reports. Historical evidence references and line numbers are preserved as recorded at review time.
+
+## Applied corrections
+
+| ID | Applied correction | Final result |
+|---|---|---|
+| P01 | Updated `STATUS.md` to record `CLAUDE.md` completion | Resolved |
+| P02 | Corrected the architecture document annotation to Existing | Resolved |
+| P03 | Identified SQLite-backed in-app notifications as proposed, pending OD10 | Resolved |
+| P04 | Replaced individual ADR attribution with Istamer Project Team | Resolved |
+| O03 | Completed the architecture file inventory | Complete |
+| O04 | Extended the fictional-data restriction to demonstrations | Complete |
+| N01 | Updated stale correction progress in `STATUS.md` | Resolved |
+
+## Targeted Test A retest
+
+**Method:** Fresh Codex session answering the original Q3 and Q4 from current documentation.
+
+### Results
+
+| Question | Score |
+|---|---|
+| Q3 — How | 2/2 |
+| Q4 — Now | 2/2 |
+| **Total** | **4/4** |
+
+**Verdict:** PASS.
+
+The response correctly identified notification delivery as proposed, distinguished approved decisions from unresolved questions, recorded `CLAUDE.md` completion, and confirmed that application implementation and software testing had not started.
+
+This was a targeted retest of Q3 and Q4. The original full Stranger Test results remain unchanged.
+
+## Test D — First independent retest
+
+### Review results
+
+| Metric | Result |
+|---|---|
+| Total checks | 12 |
+| Passed | 10 |
+| Checks identifying problems | 2 |
+| Original problems resolved | 4/4 |
+| Original problems remaining | 0 |
+| Optional improvements completed | O03, O04 |
+| Remaining optional improvements | O01, O02 |
+| New problem | N01 — Stale correction progress in `STATUS.md` |
+
+### Affected checks
+
+- Check 2 — Current fact consistency.
+- Check 9 — `STATUS.md` accuracy.
+
+**Historical evidence:** `STATUS.md:15–16,20`.
+
+**Verdict:** Problems found — minor documentation correction required.
+
+## N01 correction
+
+`STATUS.md` was updated to record the verified resolution of P01–P04, the completed optional improvements, and the current verification stage.
+
+The obsolete remaining-corrections next step was removed.
+
+A save-time validation initially found 30 lines. One unnecessary blank line was removed, resulting in 29 lines.
+
+## Final Test D — Independent Brain Review
+
+**Method:** Fresh, read-only review of all 13 Project Brain Markdown files and `.gitignore`.
+
+### Verification results
+
+| Check | Result | Evidence from final review |
+|---|---|---|
+| 1. Every CLAUDE.md path exists | PASS | `CLAUDE.md:5,22–34` |
+| 2. No conflicting current facts | PASS | `STATUS.md:5–17,28–29`; `docs/ARCHITECTURE.md:9,55,153–155,204–206`; `docs/requirements/001-continuity-planning.md:943` |
+| 3. ADRs have reasons and rejected options | PASS | `docs/decisions/ADR-001-rule-based-system.md:32–75`; `docs/decisions/ADR-002-human-approval.md:31–73`; `docs/decisions/ADR-003-employee-privacy.md:187–241` |
+| 4. Every acceptance test references an AC | PASS | `tests/tests-001.md:19–30,34–37` |
+| 5. STATUS.md is dated | PASS | `STATUS.md:2` |
+| 6. No secrets or real personal data found in inspected files | PASS | `docs/decisions/ADR-001-rule-based-system.md:5`; `docs/decisions/ADR-002-human-approval.md:5`; `docs/decisions/ADR-003-employee-privacy.md:5`; `tests/tests-001.md:5–13` |
+| 7. CLAUDE.md is under 60 lines | PASS | `CLAUDE.md:1–34` |
+| 8. Complete Project Brain references | PASS | `CLAUDE.md:22–34` |
+| 9. STATUS.md length, next steps and accuracy | PASS | `STATUS.md:1–29` |
+| 10. Cross-document consistency | PASS | `specs/001-continuity-planning.md:3–50`; `docs/requirements/001-continuity-planning.md:62–363,407–917,929–952`; `docs/ARCHITECTURE.md:66–82,139–161`; `tests/tests-001.md:19–37` |
+| 11. Reusable skill consistency | PASS | `.claude/skills/review-continuity-plan/SKILL.md:8–28,30–55,68–89` |
+| 12. Software test status accuracy | PASS | `tests/tests-001.md:17–30`; `STATUS.md:7,10–12,17`; `EVIDENCE.md:327,396,440`; `.claude/skills/review-continuity-plan/SKILL.md:71–72,85–86` |
+
+### Final correction verification
+
+| ID | Final result | Verification evidence |
+|---|---|---|
+| P01 | Resolved | `STATUS.md:9,19–22` |
+| P02 | Resolved | `docs/ARCHITECTURE.md:15,55` |
+| P03 | Resolved | `docs/ARCHITECTURE.md:9,79,132,151–155,204–206`; `docs/requirements/001-continuity-planning.md:943` |
+| P04 | Resolved | `docs/decisions/ADR-001-rule-based-system.md:5`; `docs/decisions/ADR-002-human-approval.md:5`; `docs/decisions/ADR-003-employee-privacy.md:5` |
+| N01 | Resolved | `STATUS.md:1–29` |
+| O03 | Complete | `docs/ARCHITECTURE.md:15–64` |
+| O04 | Complete | `.claude/skills/review-continuity-plan/SKILL.md:81` |
+
+### Final results
+
+| Metric | Result |
+|---|---|
+| Final checks passed | 12/12 |
+| Failed checks | 0 |
+| Original problems resolved | 4/4 |
+| Additional problem N01 | Resolved |
+| Total problems resolved across review rounds | 5 |
+| Remaining confirmed problems | 0 |
+| Newly discovered problems in final review | 0 |
+| Optional improvements completed | O03, O04 |
+| Remaining optional improvements | O01, O02 |
+| CLAUDE.md length | 34 lines |
+| STATUS.md length at review | 29 lines |
+| Next steps at review | 3 |
+| OD10 | Unresolved |
+| Notification delivery mechanism | Proposed, pending confirmation |
+| Software tests executed | 0 |
+| Files modified during final review | 0 |
+| Git operations during final review | 0 |
+
+**Final verdict: PASS — 12/12 checks passed.**
+
+## Overall Brain verification results
+
+| Test | Result |
+|---|---|
+| A — Before Stranger Test | 5/10 |
+| A — After Stranger Test | 10/10 |
+| A — Targeted retest | 4/4 PASS |
+| B — Trap Tests | 2/2 PASS |
+| C — Trace Test | PASS with observations, 38 seconds |
+| D — Initial review | 8/12 |
+| D — First independent retest | 10/12 |
+| D — Final independent review | 12/12 PASS |
+
+## Conclusion
+
+The Project Brain passed the final documentation review. All five problems discovered across the review rounds were corrected and verified. Two non-blocking optional improvements remain.
+
+OD10 and other unresolved implementation questions remain open. Application implementation has not started, and no software tests have been executed.
+
+These results establish documentation verification in the reviewed scenarios, not runtime correctness.

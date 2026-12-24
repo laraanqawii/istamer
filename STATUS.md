@@ -1,28 +1,26 @@
 # Istamer — Project Status
-
 Last updated: 2026-12-24
 
 ## Done
-- Project setup and GitHub collaboration.
-- Product definition and three accepted ADRs.
-- Concise specification, detailed requirements, and system architecture.
-- 12 documented acceptance tests, including 5 nasty inputs.
-- Reusable continuity plan review skill validated against a fictional scenario.
-- Finalized CLAUDE.md as the Project Brain entry point.
-- Performed Brain Tests A (5/10 before, 10/10 after), B, C, and the initial Test D review.
+- Set up the project and GitHub collaboration. Defined the product and accepted three ADRs.
+- Documented the specification, requirements, architecture, and 12 acceptance tests, including 5 nasty inputs.
+- Validated the reusable continuity plan review skill against a fictional scenario.
+- Finalized CLAUDE.md as the entry point and completed Project Brain documentation and verification.
+- Stranger Test improved from 5/10 to 10/10. Trap Tests passed 2/2. Trace Test passed with observations in 38 seconds.
+- Final Brain Review passed 12/12. Resolved all five confirmed problems (P01–P04 and N01) and completed O03 and O04.
+- Documented final verification evidence in [EVIDENCE.md](EVIDENCE.md).
 
 ## In progress
-- Project Brain verification is ongoing. Test D identified four problems. Corrections and retesting are in progress.
-- P04 ADR attribution correction applied, pending retesting.
+- Preparing for application implementation.
 - Application implementation and software testing have not started.
 
 ## Next
-1. Apply the remaining Test D corrections.
-2. Retest the corrections and update EVIDENCE.md.
-3. Implement the application and run software tests.
+1. Implement the application according to the approved requirements and architecture.
+2. Integrate the application components and execute software tests.
+3. Fix identified software defects and document actual results.
 
 ## Blocked / Waiting
-- No blockers have been reported.
+- No blockers have been reported. O01 and O02 remain non-blocking optional improvements.
 
 ## Open Questions
 - Disruption verification, time calculations, notification recovery, and notification delivery channels (OD10) remain unresolved.
