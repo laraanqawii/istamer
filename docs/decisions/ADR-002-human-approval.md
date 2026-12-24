@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-23  
 **Status:** Accepted  
-**Decided by:** Lara Anqawi and Sewar Bader — Istamer Project Team
+**Decided by:** Istamer Project Team
 
 ## Context
 

@@ -78,7 +78,7 @@ rule-based engine and cannot replace human approval.
 - Never introduce new business rules.
 - Never claim verification without supporting evidence in the supplied
   material or cited sources. Missing evidence cannot establish compliance.
-- Use fictional employee data for development and testing.
+- Use fictional employee data for development, testing, and demonstrations.
 - Never request or repeat prohibited personal information.
 - Never approve, reject, execute, or change a plan.
 - Never modify files, operational data, or system state.
