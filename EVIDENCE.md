@@ -11,6 +11,8 @@ The application replay used fictional data in isolated SQLite databases on `lara
 
 The independent review found that a policy increase could extend confirmed work beyond persisted expiry despite the earlier green replay. The follow-up suite passed 67/67, including 17 targeted checks. The separate Chrome inbox test passed. The [new regression checks](tests/test_independent_review.py) cover that gap and catalog wording. The [portable replay](tests/replay_acceptance.py) retains the approved T25 fixture. Approval and execution audit times remain local minutes without full UTC timestamps.
 
+**Post-merge regression run.** On `main` at commit `954a7aa`, 67 regression tests passed in 80.27 seconds.
+
 ## What changed
 
 - **T02, T05 and T11.** Partial plans now use M10 with the actual count, approval uses M19 and M20, and blanks reach M21. Success uses M28. M33 describes only the recipient's change. [Saved checks](evidence/acceptance/checks.md#final) identify the exact catalog entries compared.
@@ -23,7 +25,13 @@ The independent review found that a policy increase could extend confirmed work 
 
 [Final logs](evidence/acceptance/checks.md#final) record **50 pytest passes in 76.75 seconds** and **one separate Chrome inbox pass in 6.59 seconds**. The browser test exercised 360, 768 and 1440 px and simulated retrieval and read failures. [Earlier static checks](evidence/acceptance/checks.md#corrected) include JavaScript syntax. Both rounds recorded successful Git whitespace checks.
 
-The archive preserves reports with local links adjusted, groups console logs and per-case traces by run, and omits local tool installations and databases. [Source hashes](evidence/acceptance/diagnostics.md#source-hashes) refer to the original local inputs. The 27 scenarios cover a subset of the requirements. Sewar's manual checks and a full browser walkthrough remain pending. The evidence establishes neither production readiness nor achievement of the 90% North Star.
+The archive preserves reports with local links adjusted, groups console logs and per-case traces by run, and omits local tool installations and databases. [Source hashes](evidence/acceptance/diagnostics.md#source-hashes) refer to the original local inputs. The 27 scenarios cover a subset of the requirements. Manual verification, including a full browser walkthrough, remains pending. The evidence establishes neither production readiness nor achievement of the 90% North Star.
+
+## Claude Code verification
+
+**Claude `/memory` verification is blocked at authentication.** Claude Code CLI version 2.1.356 was successfully installed and launched. No eligible Claude subscription or API access was available, so authentication could not be completed. The `/memory` command was never executed.
+
+The existing Codex Brain verification results remain valid within their documented scope. They are not equivalent to Claude `/memory` verification.
 
 ## Historical Project Brain reviews
 
