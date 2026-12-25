@@ -86,3 +86,55 @@ def test_unknown_is_not_stale_workplace_obstacle(svc):
     with svc.db.transaction() as c:
         em,ts,s=load(c); put(c,'tasks','K01',replace(ts['K01'],obstacle=False)); put(c,'employees','E01',replace(em['E01'],confirmed_at=None,workplace_access=False))
     assert svc.dashboard('A01')['impacts']['K01']=='AT_RISK'
+
+def test_availability_status_requires_current_explicit_confirmation(svc):
+    from istamer.domain.impact import current_status
+    with svc.db.transaction() as c:
+        em,_,s=load(c)
+        e=em['E01']
+        assert current_status(replace(e,confirmed_at=None),485,s)=='UNKNOWN'
+        assert current_status(replace(e,availability='UNAVAILABLE'),485,s)=='UNAVAILABLE'
+        assert current_status(replace(e,availability='AVAILABLE'),485,s)=='AVAILABLE'
+        short_validity=replace(s,validity_minutes=60)
+        assert current_status(replace(e,confirmed_at=480),539,short_validity)=='AVAILABLE'
+        assert current_status(replace(e,confirmed_at=480),540,short_validity)=='UNKNOWN'
+
+def test_availability_shift_boundaries_are_unknown_outside_shift(svc):
+    from istamer.domain.impact import current_status
+    with svc.db.transaction() as c:
+        em,_,s=load(c)
+        e=em['E01']
+        assert current_status(e,479,s)=='UNKNOWN'
+        assert current_status(e,480,s)=='AVAILABLE'
+        assert current_status(e,959,s)=='AVAILABLE'
+        assert current_status(e,960,s)=='UNKNOWN'
+
+def test_unknown_employee_is_excluded_from_new_assignment(svc):
+    from dataclasses import replace
+    with svc.db.transaction() as c:
+        em,ts,s=load(c)
+        # Make E02 the only otherwise-qualified inspection candidate, but leave
+        # confirmation missing. The task must remain unresolved for confirmation.
+        for eid,e in em.items():
+            if eid=='E02':
+                put(c,'employees',eid,replace(e,skills=('inspection',),confirmed_at=None))
+            else:
+                put(c,'employees',eid,replace(e,availability='UNAVAILABLE'))
+        for tid in list(ts):
+            if tid!='K02': c.execute('DELETE FROM tasks WHERE id=?',(tid,))
+    p=svc.generate('A01',['K02'])
+    assert p.status=='REVIEW_REQUIRED'
+    assert not p.actions
+    assert 'confirmation' in p.unresolved['K02'].lower()
+
+def test_team_leader_service_reads_are_limited_to_team(svc):
+    from dataclasses import replace
+    with svc.db.transaction() as c:
+        em,_,_=load(c)
+        put(c,'employees','E06',replace(em['E06'],team='Finance'))
+    employees,tasks,_,plans=svc.snapshot('L01')
+    dashboard=svc.dashboard('L01')
+    assert 'E06' not in employees and 'E06' not in dashboard['employees']
+    assert 'K04' not in tasks and 'K04' not in dashboard['tasks']
+    assert plans=={}
+    with pytest.raises(PermissionError): svc.add_catalog('L01','skills','restricted')

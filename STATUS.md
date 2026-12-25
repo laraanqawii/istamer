@@ -1,5 +1,5 @@
 # Istamer — Project Status
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 
 ## Done
 - Set up the project and GitHub collaboration. Defined the product and accepted three ADRs.
@@ -12,15 +12,15 @@ Last updated: 2026-12-24
 
 ## In progress
 - Streamlit prototype ran on Windows; 13 tests passed in 14.88s. Flask/HTML migration and demo management workflows added.
-- Build: 22 backend tests passed; Flask route suite skipped (dependency unavailable). Templates rendered with Jinja; live web testing pending.
+- Local Flask verification: all 30 automated tests passed, including route tests. Phase 1 added coverage for availability status boundaries, assignment eligibility, Team Leader scope, and SQLite persistence across app recreation.
 
 ## Next
-1. Install Flask and run the web app and route tests locally.
-2. Resolve open decisions, test acceptance scenarios and document remaining gaps.
-3. Fix defects, document actual results, and prepare the demonstration.
+1. Resolve open decisions and test remaining acceptance scenarios.
+2. Complete any approved implementation work and document actual results and limitations.
+3. Prepare the demonstration.
 
 ## Blocked / Waiting
-- Flask unavailable in build environment; team can install locally. O01 and O02 remain optional.
+- O01 and O02 remain optional. OD10 notification delivery details and other listed open requirements remain unresolved.
 
 ## Open Questions
 - Disruption verification, time calculations, notification recovery, and notification delivery channels (OD10) remain unresolved.
