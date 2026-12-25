@@ -23,7 +23,19 @@ The independent review found that a policy increase could extend confirmed work 
 
 [Final logs](evidence/acceptance/checks.md#final) record **50 pytest passes in 76.75 seconds** and **one separate Chrome inbox pass in 6.59 seconds**. The browser test exercised 360, 768 and 1440 px and simulated retrieval and read failures. [Earlier static checks](evidence/acceptance/checks.md#corrected) include JavaScript syntax. Both rounds recorded successful Git whitespace checks.
 
-The archive preserves reports with local links adjusted, groups console logs and per-case traces by run, and omits local tool installations and databases. [Source hashes](evidence/acceptance/diagnostics.md#source-hashes) refer to the original local inputs. The 27 automated scenarios cover a subset of the requirements. Focused manual browser results are recorded below; a complete role-based walkthrough remains outstanding. The evidence establishes neither production readiness nor achievement of the 90% North Star.
+The archive preserves reports with local links adjusted, groups console logs and per-case traces by run, and omits local tool installations and databases. [Source hashes](evidence/acceptance/diagnostics.md#source-hashes) refer to the original local inputs. The 27 automated scenarios cover a subset of requirements. Focused manual browser results are recorded below; a complete role-based walkthrough remains outstanding. The evidence establishes neither production readiness nor achievement of the 90% North Star.
+
+**Post-merge regression run.** On `main` at commit `954a7aa`, 67 regression tests passed in 80.27 seconds.
+
+**Final post-merge automated verification.** On December 25, 2026, `python -m pytest -q` ran on `main` at commit `8ef5be2`. **69 passed, 0 failed** in 85.69 seconds (0:01:25).
+
+**Current merge working-tree verification.** With branch commit `da953a2` and incoming main commit `b63e44b` merged in the worktree, `.venv/bin/python -m pytest -q` passed **69 tests** in 47.07 seconds.
+
+## Claude Code verification
+
+**Claude `/memory` verification is blocked at authentication.** Claude Code CLI version 2.1.356 was successfully installed and launched. No eligible Claude subscription or API access was available, so authentication could not be completed. The `/memory` command was never executed.
+
+The existing Codex Brain verification results remain valid within their documented scope. They are not equivalent to Claude `/memory` verification.
 
 ## Manual browser acceptance — 2026-12-25
 

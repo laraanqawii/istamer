@@ -50,6 +50,6 @@
 | [AC54](../docs/requirements/001-continuity-planning.md#ac54--persistent-notification-states) | A notification is persisted for a recipient | The recipient signs in after restart and marks it read | Keep it available and retained through the MVP; change it from unread to read. |
 | [AC55](../docs/requirements/001-continuity-planning.md#ac55--scheduler-recovery-and-idempotency) | Due work is pending while the scheduler is stopped | The scheduler starts or repeats a cycle | Resume eligible work using Asia/Hebron shift boundaries and do not duplicate reminders or notifications. |
 
-**Out of scope.** [Version 1 excludes](../docs/requirements/001-continuity-planning.md#8-out-of-scope) AI planning, individual action execution, unapproved or scheduled execution, automatic retries and automatic reversal.
+**Out of scope.** [Version 1 excludes](../docs/requirements/001-continuity-planning.md#8-out-of-scope) AI planning, individual action execution, unapproved or scheduled execution, automatic execution retries and automatic reversal. [R47](../docs/requirements/001-continuity-planning.md#r47--notification-delivery-after-commitment) permits the scheduler to retry transient notification failures on later cycles without executing the plan again.
 
 **Related decisions.** [ADR-001 · Rule-based planning](../docs/decisions/ADR-001-rule-based-system.md) · [ADR-002 · Human approval](../docs/decisions/ADR-002-human-approval.md) · [ADR-003 · Employee privacy](../docs/decisions/ADR-003-employee-privacy.md)

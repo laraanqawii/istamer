@@ -81,4 +81,4 @@ Planning and reporting use a fictional single day. Production identity, deployme
 .\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
 ```
 
-Lara reviews the frontend and Sewar reviews backend behavior. Both review Flask integration. See [architecture](docs/ARCHITECTURE.md), [implementation limits](docs/WEB_IMPLEMENTATION.md) and [project routing](CLAUDE.md).
+Frontend and backend reviewers each check their area and jointly review Flask integration. See [architecture](docs/ARCHITECTURE.md), [implementation limits](docs/WEB_IMPLEMENTATION.md) and [project routing](CLAUDE.md).

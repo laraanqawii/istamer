@@ -48,7 +48,7 @@ The initial browser attempt lacked access to the existing Playwright installatio
 
 T09 uses both a competing writer and an in-transaction mutation. T10 and T23 exercise rollback. T25 checks the new request at 09:05 and timeout at 09:35. The old reports retain their original mappings and results.
 
-Approval and execution audit times still use local minutes without complete UTC timestamps. Sewar's manual verification remains pending. These software checks establish neither production readiness nor attainment of the unvalidated 90% target measured against original deadlines.
+Approval and execution audit times still use local minutes without complete UTC timestamps. A complete role-based manual walkthrough remained pending at the time of this independent review; subsequent focused browser results are recorded below. These software checks establish neither production readiness nor attainment of the unvalidated 90% target measured against original deadlines.
 
 
 ## Subsequent manual browser acceptance
