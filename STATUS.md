@@ -1,23 +1,21 @@
 # Istamer — Project status
-
-Last updated 2026-12-25
+Last updated: 2026-12-25
 
 ## Completed
-
-- The Flask demo supports deterministic proposals, explicit whole-version approval, final validation, atomic execution and scoped before/after history.
-- The separate scheduler shares simulated business time with Flask. SQLite stores recipient-scoped notices, request state and retry work.
-- [Verified results](EVIDENCE.md#software-verification) include all 27 documented scenarios, 67 pytest checks and the separate Chrome inbox test. T25 uses the approved test-only validity exception.
-- [Independent review fixes](evidence/acceptance/independent-review.md) bound work by persisted expiry, align supported messages and correct scenario mappings. The executable replay is in tests/replay_acceptance.py.
+- Project Brain requirements, ADRs, architecture and acceptance evidence are maintained; see [EVIDENCE](EVIDENCE.md).
+- Phase 1 and approved Phase 2 backend scope are implemented, including availability, authorization, execution snapshots, SQLite notifications and scheduling.
+- Lara's automated acceptance replay passed all 27 documented scenarios; the merged full suite passed **69 tests**. The separate Chrome inbox check passed at 360, 768 and 1440 px.
+- Automated evidence covers persistence across SQLite reopen and final validation/atomic execution. BUG-01's focused regression and browser retest passed; see [acceptance tests](tests/tests-001.md) and [BUG-01 evidence](tests/BUG-01.md).
+- BUG-01 browser retest: V1 validation refreshed to PENDING_APPROVAL; A01 executed at 11:05; K05 became Remote for E02 with schedule/deadline unchanged; snapshots and notification read state were verified.
 
 ## Remaining limits
-
-- [Open decisions](docs/requirements/001-continuity-planning.md) include OD1–OD7, OD9, OD11 and the remaining OD12 permissions, security and post-MVP retention details. OD10 and OD13 are resolved for the MVP.
-- [Implementation limits](docs/WEB_IMPLEMENTATION.md#open-decisions-and-limitations) include single-day planning, incomplete event-driven recovery and permanent notification failure handling.
-- Approval and execution audit times remain local minutes without full UTC timestamps.
-- Production authentication, deployment controls and concurrency stress testing remain outstanding. The replay does not establish complete requirements coverage or validate the 90% North Star.
+- A full browser walkthrough beyond the documented inbox and BUG-01 checks, production authentication, deployment controls and concurrency stress testing remain outstanding.
+- OD1–OD7, OD9, OD11 and remaining OD12 details remain open. OD10 and OD13 are resolved for MVP; advanced permanent-notification failure handling is Future Work.
+- Notification inbox unread count refreshes on page load, inbox open and successful read. Approval/execution audit times remain local minutes without full UTC timestamps.
+- The acceptance replay covers documented scenarios only; it does not establish production readiness or validate the 90% North Star.
 
 ## Next
+- Review inbox and execution history with each role; record any remaining manual results.
 
-1. Record Sewar's pending manual tests with observed results.
-2. Walk through every role, form and session on a fresh fictional database, including accessibility and mobile layouts.
-3. Resolve outstanding policy decisions with the owners before expanding scope.
+## References
+- [Requirements](docs/requirements/001-continuity-planning.md) · [Architecture](docs/ARCHITECTURE.md) · [Acceptance tests](tests/tests-001.md) · [Web implementation](docs/WEB_IMPLEMENTATION.md)
