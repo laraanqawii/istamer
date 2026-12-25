@@ -336,7 +336,7 @@ Apply [ADR-003](../decisions/ADR-003-employee-privacy.md) to all planning inputs
 
 ### R43 — Role-based access
 
-Enforce ADR-003 role-based access and least privilege. Employees manage their own availability and permitted profile information and see their tasks and approved changes. They cannot change permissions or verified qualifications independently. Team leaders see only their own team's employees and tasks and relevant team proposals. For a cross-team plan, expose only the impact relevant to the Team Leader's own team; do not expose other teams' employee identities or unauthorized details. Team Leaders do not gain plan generation, modification, approval, rejection, or execution authority. Only authorized administrators manage company settings and decide plans within their authority.
+Enforce ADR-003 role-based access and least privilege. Employees manage their own availability and permitted profile information and see their tasks and approved changes. They cannot change permissions or verified qualifications independently. Team leaders see only their own team's employees and tasks and relevant team proposals. For a cross-team plan, expose only the impact relevant to the Team Leader's own team; do not expose other teams' employee identities or unauthorized details. Team Leaders may not submit cross-team proposals. Cross-team proposals are restricted to authorized administrators. Team Leaders do not gain plan generation, modification, approval, rejection, or execution authority. Only authorized administrators manage company settings and decide plans within their authority.
 
 <a id="r44"></a>
 
@@ -360,7 +360,7 @@ Concurrent execution must not bypass validation. Reflect successful changes in o
 
 ### R47 — Notification delivery after commitment
 
-Use persistent SQLite-backed in-app notifications; Version 1 does not send email, SMS, or notifications through third-party services. A notification is available to its intended recipient when its record is successfully persisted. Support unread and read states. Persist administrator notices so they remain available when the administrator signs in, including when the administrator was offline when the notice was created. Send employee change confirmations only after successful whole-plan commitment. A later notification failure leaves the plan EXECUTED and all changes applied. Retry transient notification processing failures in later scheduler cycles using persistent identifiers and idempotent operations. Distinguish notification failure from R39 and report it with M35. Never invalidate completed execution or execute the plan again because of notification failure. Apply the same in-app channel to confirmation requests, reminders and administrator notices required by R7–R8 and other applicable rules, subject to their working-hour restrictions.
+Use persistent SQLite-backed in-app notifications; Version 1 does not send email, SMS, or notifications through third-party services. A notification is available to its intended recipient when its record is successfully persisted. Support unread and read states. Persist administrator notices so they remain available when the administrator signs in, including when the administrator was offline when the notice was created. Send employee change confirmations only after successful whole-plan commitment. A later notification failure leaves the plan EXECUTED and all changes applied. Retry transient notification processing failures in later scheduler cycles using persistent identifiers and idempotent operations. A failed notification must not block processing other eligible notifications. Distinguish notification failure from R39 and report it with M35. Never invalidate completed execution or execute the plan again because of notification failure. Advanced permanent-failure handling and retry limits are Future Work. Apply the same in-app channel to confirmation requests, reminders and administrator notices required by R7–R8 and other applicable rules, subject to their working-hour restrictions.
 
 ## 6. Exact System Messages
 
@@ -938,7 +938,7 @@ Replace placeholders only with verified, permitted operational details. Apply R4
 
 **When** a Team Leader views the plan
 
-**Then** show only the impact relevant to that leader's own team, expose no other teams' employee identities or unauthorized details, and deny plan generation, modification, approval, rejection and execution.
+**Then** show only the impact relevant to that leader's own team, expose no other teams' employee identities or unauthorized details, deny cross-team proposal submission, and deny plan generation, modification, approval, rejection and execution.
 
 <a id="ac54--persistent-notification-states"></a>
 
@@ -988,9 +988,9 @@ OD8 was resolved by R32 and AC50–AC51. The remaining IDs retain their original
 | OD6 | Allocation of operational time across feasible schedules and ranking with conditional capacity | Planning engine design |
 | OD7 | Retained plan ID selection during consolidation | Architecture and implementation design |
 | OD9 | Verification of operational corrections and qualifications | Employee management specification |
-| OD10 | **Resolved for MVP:** SQLite-backed in-app notifications only; persisted recipient availability, unread/read states, offline administrator persistence, and retry of transient failures on later scheduler cycles. External channels are excluded. **Still open:** how to classify permanent versus transient failures, whether retry needs a stopping condition, and how recipients (beyond the administrator M35 notice) should see an undeliverable notification. | Approved owner decision; remaining delivery policy requires human decision |
+| OD10 | **Resolved for MVP:** SQLite-backed in-app notifications only; a notice is available when persisted, with unread/read states and offline administrator persistence; retry transient failures on later scheduler cycles; and isolate notification work so a failed employee notice does not block other eligible notices. External channels are excluded. Advanced permanent-failure handling and retry limits are Future Work. | Approved owner decision |
 | OD11 | Reporting periods and conventions for multiple extensions | Reporting specification |
-| OD12 | **Resolved for MVP:** retain notifications and execution audit records throughout the MVP without automatic deletion; Team Leaders see only own-team tasks, employees, and relevant plan impact, with no other-team employee identities or unauthorized details. **Still open:** whether Team Leaders may submit cross-team proposal requests without creating or changing plans, other detailed permissions/security controls, and post-MVP retention. | Approved owner decision; remaining permissions require human decision |
+| OD12 | **Resolved for MVP:** retain notifications and execution audit records throughout the MVP without automatic deletion; Team Leaders see only own-team tasks, employees, and relevant plan impact, with no other-team employee identities or unauthorized details; Team Leaders may not submit cross-team proposals, which remain Administrator-only. Other detailed permissions/security controls and post-MVP retention remain open. | Approved owner decision; remaining permissions require human decision |
 | OD13 | **Resolved for MVP:** one lightweight scheduler checks every 60 seconds, uses Asia/Hebron for business/shift calculations and UTC timestamps, resumes eligible overdue work after restart subject to shift rules, and uses persistent identifiers, SQLite uniqueness constraints, and idempotent operations for duplicate prevention. | Approved owner decision |
 
 ## 10. Related Decisions

@@ -14,7 +14,7 @@ Last updated: 2026-12-25
 ## Remaining work and limits
 
 - A visible notification center is not part of this backend implementation. The frontend can consume `GET /notifications` and `POST /notifications/<id>/read`; existing `/changes` remains compatible.
-- Requirements OD1–OD7, OD9, OD11, notification failure classification/retry cutoff (OD10), and cross-team proposal requests plus other detailed permissions (OD12) remain open. The approved OD10 notification channel and MVP recovery behavior, and OD13 scheduler operation, are implemented.
+- Requirements OD1–OD7, OD9, OD11, and remaining detailed permissions/security and post-MVP retention in OD12 remain open. OD10 notification behavior and OD13 scheduler operation are resolved and implemented for the MVP. Advanced permanent notification failure handling and retry limits are Future Work.
 - Full browser walkthrough, production authentication, deployment controls, concurrent execution stress testing, and wider production-policy verification remain outstanding.
 - The MVP retains notifications and execution audit history without automatic deletion. Post-MVP retention remains an OD12 decision.
 

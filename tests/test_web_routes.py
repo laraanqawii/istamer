@@ -57,6 +57,7 @@ def test_team_leader_cannot_read_out_of_scope_records_or_mutate_admin_data(app):
     assert detail.status_code==200
     assert b'K01' in detail.data
     assert b'K04' not in detail.data and b'E06' not in detail.data
+    assert leader.post('/plans/generate',data={'_csrf':csrf,'tasks':['K01','K04']}).status_code==403
 
     for path,data in [
         ('/employees/save',{}),

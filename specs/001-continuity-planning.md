@@ -20,7 +20,7 @@
 - [R32–R36](../docs/requirements/001-continuity-planning.md#r32) — Keep each task in one active plan at most. Changes to actions or scope require a new version and fresh approval.
 - [R37–R39](../docs/requirements/001-continuity-planning.md#r37) — Explicit whole-plan approval triggers immediate revalidation. Commit all approved changes and complete before-and-after execution state together or none.
 - [R42–R47](../docs/requirements/001-continuity-planning.md#r42) — Protect privacy and prevent concurrent overload. Use persistent SQLite-backed in-app notifications. Notification failure after commitment never triggers repeat execution.
-- [R43](../docs/requirements/001-continuity-planning.md#r43) — Team Leaders see necessary own-team information and only own-team impact in cross-team plans; plan mutations remain administrator-only.
+- [R43](../docs/requirements/001-continuity-planning.md#r43) — Team Leaders see necessary own-team information and only own-team impact in cross-team plans; cross-team proposals and plan mutations remain Administrator-only.
 
 ## Exact system messages
 
@@ -46,7 +46,7 @@
 | [AC38](../docs/requirements/001-continuity-planning.md#ac38--failed-validation) | A recommended employee becomes unavailable | Final checks detect this after approval | Block all changes, invalidate approval and set REVIEW_REQUIRED. |
 | [AC39](../docs/requirements/001-continuity-planning.md#ac39--atomic-failure) | Approved actions pass validation | A technical error prevents commitment | Roll back all changes, set EXECUTION_FAILED, invalidate approval and send no success notice. |
 | [AC52](../docs/requirements/001-continuity-planning.md#ac52--execution-snapshots) | A valid plan has actions with current operational state | The whole plan commits | Preserve previous and resulting assignment, arrangement, schedule and deadline in the execution audit record; rollback leaves no partial success snapshot. |
-| [AC53](../docs/requirements/001-continuity-planning.md#ac53--team-leader-view-of-a-cross-team-plan) | A plan affects more than one team | A Team Leader views it | Show only own-team tasks, employees and relevant impact; do not expose another team's employee identities or unauthorized details. |
+| [AC53](../docs/requirements/001-continuity-planning.md#ac53--team-leader-view-of-a-cross-team-plan) | A plan affects more than one team | A Team Leader views it or attempts a cross-team submission | Show only own-team tasks, employees and relevant impact; do not expose another team's employee identities or unauthorized details; deny cross-team proposal submission. |
 | [AC54](../docs/requirements/001-continuity-planning.md#ac54--persistent-notification-states) | A notification is persisted for a recipient | The recipient signs in after restart and marks it read | Keep it available and retained through the MVP; change it from unread to read. |
 | [AC55](../docs/requirements/001-continuity-planning.md#ac55--scheduler-recovery-and-idempotency) | Due work is pending while the scheduler is stopped | The scheduler starts or repeats a cycle | Resume eligible work using Asia/Hebron shift boundaries and do not duplicate reminders or notifications. |
 

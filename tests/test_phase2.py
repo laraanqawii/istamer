@@ -147,6 +147,8 @@ def test_execution_snapshots_are_complete_and_notification_retry_does_not_repeat
         assert set(change['before']) == {'employee_id', 'arrangement', 'start', 'end', 'deadline'}
         assert set(change['after']) == {'employee_id', 'arrangement', 'start', 'end', 'deadline'}
         assert event['notifications_state'] == 'RETRY'
+        already_delivered = [n for n in all_rows(c, 'notifications').values() if n['kind'] == 'TASK_CHANGE']
+        assert len(already_delivered) == 1  # one recipient failure did not block the other
         executed_count = sum(e.get('event') == 'EXECUTED' for e in all_rows(c, 'audit').values())
     svc.run_scheduler_cycle(datetime(2027, 1, 14, 6, 10, tzinfo=UTC))
     svc.run_scheduler_cycle(datetime(2027, 1, 14, 6, 11, tzinfo=UTC))
@@ -170,6 +172,8 @@ def test_execution_failure_rolls_back_snapshots(system):
 
 def test_team_leader_sees_safe_own_team_impact_without_foreign_identifiers(system):
     db, svc = system
+    with pytest.raises(PermissionError):
+        svc.generate_current('L01', ['K01', 'K04'])
     plan = svc.generate_current('A01', ['K01', 'K04'])
     with db.transaction() as c:
         employees, _, _ = load(c)

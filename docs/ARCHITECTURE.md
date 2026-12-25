@@ -159,7 +159,7 @@ SQLite primary keys and transaction-protected service checks preserve record uni
 
 Use persistent SQLite-backed in-app notifications for confirmation requests, reminders, employee change confirmations, and administrator notices. A notice is available when successfully persisted for its recipient. Persist notices for administrators even while they are offline. Support unread and read states and retain notices and execution audit records throughout the MVP without automatic deletion. Do not add external email, SMS, or third-party notification services. Use the existing execution audit event as durable pending work for post-commit employee notices; retry transient notification processing failures in later scheduler cycles with deterministic identifiers and idempotent inserts. Do not repeat plan execution.
 
-R47 governs execution notices: create them only after successful whole-plan commitment; later notification failure leaves the plan executed and must never trigger repeated plan execution. Persist the M35 failure notice for administrators. R8's exactly-one reminder per expired request and R7's shift boundaries also apply. A persisted notice is available to its intended recipient; failed processing is retried on a later scheduler cycle. The current implementation retries processing exceptions without a cutoff; classifying permanent failures and deciding whether retry should stop remain open under OD10. Offline administrator notices remain available on sign-in. The backend exposes recipient-scoped notification retrieval at `GET /notifications` and read-state updates at `POST /notifications/<id>/read`; existing employee approved-change history remains compatible.
+R47 governs execution notices: create them only after successful whole-plan commitment; later notification failure leaves the plan executed and must never trigger repeated plan execution. Persist the M35 failure notice for administrators. R8's exactly-one reminder per expired request and R7's shift boundaries also apply. A persisted notice is available to its intended recipient. Process each employee notice independently so one failure does not block other eligible notices; retry failures on a later scheduler cycle. Offline administrator notices remain available on sign-in. Advanced permanent-failure handling and retry limits are Future Work. The backend exposes recipient-scoped notification retrieval at `GET /notifications` and read-state updates at `POST /notifications/<id>/read`; existing employee approved-change history remains compatible.
 
 ## 7. SQLite and scheduler
 
@@ -211,9 +211,9 @@ The references match the requirement IDs and files in the repository. Relative d
 
 The following details remain unresolved and are not decided here:
 
-- Requirements OD1–OD7, OD9, OD11, remaining OD10 delivery-failure policy, and remaining OD12 details, including representation and time conventions, disruption verification, plan consolidation ID selection, qualification verification, metric periods, cross-team proposal requests, other detailed permissions/security controls, and post-MVP retention. OD10 channel/read/recovery basics and OD13 are resolved for the MVP in the requirements.
+- Requirements OD1–OD7, OD9, OD11, and remaining OD12 details, including representation and time conventions, disruption verification, plan consolidation ID selection, qualification verification, metric periods, other detailed permissions/security controls, and post-MVP retention. OD10 and OD13 are resolved for the MVP in the requirements.
 - First administrator bootstrap, account creation authority/workflow, password reset recovery, session lifetime, and choice of password-hashing library.
-- Cross-team proposal requests, detailed permissions/security controls, and post-MVP retention remain open under OD12.
+- Detailed permissions/security controls and post-MVP retention remain open under OD12.
 - SQLite transaction configuration and durable database backup/recovery.
 - Final service contract data shapes and integration details between the frontend and backend. Administrator-only plan mutations and own-team-only cross-team plan impact remain required by R43.
 

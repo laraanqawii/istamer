@@ -95,13 +95,14 @@ class NotificationService:
 
         completed = 0
         for event_id, event in pending:
-            try:
-                with self.db.transaction() as c:
-                    current = all_rows(c, 'audit').get(event_id)
-                    if not current or current.get('notifications_state') not in ('PENDING', 'RETRY'):
-                        continue
-                    for change in current.get('changes', []):
-                        for recipient in sorted({change['previous_employee'], change['employee_id']}):
+            failed_type = None
+            for change in event.get('changes', []):
+                for recipient in sorted({change['previous_employee'], change['employee_id']}):
+                    try:
+                        with self.db.transaction() as c:
+                            current = all_rows(c, 'audit').get(event_id)
+                            if not current or current.get('notifications_state') not in ('PENDING', 'RETRY'):
+                                continue
                             payload = self.execution_notification(current, change, recipient)
                             self.persist_in_transaction(
                                 c,
@@ -109,27 +110,43 @@ class NotificationService:
                                 recipient, 'TASK_CHANGE', 'Approved task change',
                                 f"An approved change to task {change['task_id']} has been applied.",
                                 payload, now=now)
-                    current['notifications_state'] = 'COMPLETE'
-                    current.pop('notification_error', None)
-                    from .repositories import put
-                    put(c, 'audit', event_id, current)
-                completed += 1
-            except Exception as exc:
-                # This is intentionally separate from plan execution. If storage is
-                # still unavailable, the committed audit event remains retryable.
+                    except Exception as exc:
+                        # A recipient-level failure must not block other notices
+                        # from the same committed execution or later executions.
+                        failed_type = type(exc).__name__
+
+            try:
+                did_complete = False
                 with self.db.transaction() as c:
                     current = all_rows(c, 'audit').get(event_id)
-                    if not current:
+                    if not current or current.get('notifications_state') not in ('PENDING', 'RETRY'):
                         continue
-                    current['notifications_state'] = 'RETRY'
-                    current['notification_error'] = type(exc).__name__
+                    expected = [
+                        f"execution:{current['plan_id']}:{current['version']}:{change['task_id']}:{recipient}"
+                        for change in current.get('changes', [])
+                        for recipient in sorted({change['previous_employee'], change['employee_id']})
+                    ]
+                    persisted = all_rows(c, 'notifications')
+                    missing = [key for key in expected if key not in persisted]
+                    if missing:
+                        current['notifications_state'] = 'RETRY'
+                        current['notification_error'] = failed_type or 'NotificationPersistenceError'
+                        for admin in admins:
+                            self.persist_in_transaction(
+                                c,
+                                f"execution-failure:{current['plan_id']}:{current['version']}:{admin}",
+                                admin, 'DELIVERY_FAILURE', 'Notification processing delayed',
+                                f"Continuity plan {current['plan_id']} was executed successfully, but one or more notifications could not be delivered.",
+                                {'plan_id': current['plan_id'], 'version': current['version']}, now=now)
+                    else:
+                        current['notifications_state'] = 'COMPLETE'
+                        current.pop('notification_error', None)
+                        did_complete = True
                     from .repositories import put
                     put(c, 'audit', event_id, current)
-                    for admin in admins:
-                        self.persist_in_transaction(
-                            c,
-                            f"execution-failure:{current['plan_id']}:{current['version']}:{admin}",
-                            admin, 'DELIVERY_FAILURE', 'Notification processing delayed',
-                            f"Continuity plan {current['plan_id']} was executed successfully, but one or more notifications could not be delivered.",
-                            {'plan_id': current['plan_id'], 'version': current['version']}, now=now)
+                if did_complete:
+                    completed += 1
+            except Exception:
+                # Keep this event retryable and continue to other pending events.
+                continue
         return completed
