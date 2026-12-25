@@ -58,3 +58,20 @@ The documented acceptance subset covers AC5–AC8 (T14, T17, T19–T20, T25–T2
 - T12 relates indirectly to AC29 through the edit that creates v2. Direct support comes from [R33](../docs/requirements/001-continuity-planning.md#r33), [R37](../docs/requirements/001-continuity-planning.md#r37), [M24](../docs/requirements/001-continuity-planning.md#6-exact-system-messages) and [ADR-002](../docs/decisions/ADR-002-human-approval.md).
 
 - T28's manual browser result is separate from the 27-case automated acceptance replay: V1 stayed V1, stale errors cleared, reassessment made no operational change, and the later authorized execution preserved E02 assignment, 14:00–15:00 schedule and 16:00 deadline. Both admin and employee views showed snapshots; E02's K05 notice was marked read and unread count moved 1→0.
+
+
+## Manual browser acceptance
+
+These focused browser observations were completed on 2026-12-25 after PR #17 merged into main at `851f280`. They are manual results, separate from the automated replay and pytest results above. Detailed evidence is in [the acceptance follow-up](../evidence/acceptance/independent-review.md#subsequent-manual-browser-acceptance). No complete role-based browser walkthrough is claimed.
+
+### Persistence — PASS
+
+After stopping and restarting Flask, E02 signed in and still saw K05's execution history. Complete before/after snapshots remained available. K05 stayed assigned to E02; its arrangement remained Remote, its schedule 14:00–15:00 and deadline 16:00. The existing notification remained Read and unread count was zero. Traceability: R38, AC52 and AC54; related automated cases T07, T15 and T21.
+
+### Automatic plan cancellation — PASS
+
+Plan `dfa40be67f1c` V1 began in manual review for K05. After E02 confirmed availability and remote readiness, K05 became unaffected and the plan was automatically cancelled. No operational changes were applied. Traceability: R36 and AC34; related automated coverage includes `tests/test_web_services.py::test_verified_recovery_cancels_unexecuted_plan`.
+
+### Final Validation — PASS
+
+Plan `77077673f4bc` V1 began with zero executable actions. E02 confirmed Available, remote readiness and safe workplace access in the fictional demo. Reassessment created V2 as PENDING_APPROVAL with one executable action and no manual-review tasks, proposing K04 from E03 to E02. E02 then confirmed Unavailable before approval. A01 selected Approve & Execute; final validation blocked execution, retained V2 as REVIEW_REQUIRED and reported E02's unavailability and missing K04 workplace-access confirmation. K04 remained assigned to E03, Onsite, 12:00–14:00, due 14:00. Traceability: R37 and AC38; T09 is the related automated final-validation scenario.
