@@ -25,7 +25,7 @@ The independent review found that a policy increase could extend confirmed work 
 
 The archive preserves reports with local links adjusted, groups console logs and per-case traces by run, and omits local tool installations and databases. [Source hashes](evidence/acceptance/diagnostics.md#source-hashes) refer to the original local inputs. The 27 automated scenarios cover a subset of requirements. Focused manual browser results are recorded below; a complete role-based walkthrough remains outstanding. The evidence establishes neither production readiness nor achievement of the 90% North Star.
 
-**Post-merge regression run.** On `main` at commit `954a7aa`, 67 regression tests passed in 80.27 seconds.
+**Post-merge regression run (2026-12-25; `main` at commit `954a7aa`).** 67 regression tests passed in 80.27 seconds.
 
 **Final post-merge automated verification.** On December 25, 2026, `python -m pytest -q` ran on `main` at commit `8ef5be2`. **69 passed, 0 failed** in 85.69 seconds (0:01:25).
 
@@ -33,7 +33,9 @@ The archive preserves reports with local links adjusted, groups console logs and
 
 **T30 full-suite run.** `.venv/bin/python -m pytest -q` passed **70 tests** in 47.77 seconds on branch `sewar/brain-traceability` at commit `badcae4`. The working tree was dirty and contained the AC3/T30 test and documentation changes; no application-code change was part of that run.
 
-**Latest full pytest for final Brain review.** `.venv/bin/python -m pytest -q` passed **70 tests** in 47.53 seconds on branch `sewar/brain-traceability` at commit `badcae4`. The working tree was dirty and contained AC3/T30 and final-review documentation changes; this review changed no application code or executable tests.
+**Final Brain review pytest run (2026-12-25).** `.venv/bin/python -m pytest -q` passed **70 tests** in 47.53 seconds on branch `sewar/brain-traceability` at commit `badcae4`. The working tree was dirty and contained AC3/T30 and final-review documentation changes; this review changed no application code or executable tests.
+
+**Post-merge main pytest run (2026-12-25; commit `1e0dfcc`).** Independently reported `python -m pytest -q`: **70 passed, 0 failed** in 47.40 seconds. This is a separate run from the pre-merge Brain review run at `badcae4` above.
 
 ## Claude Code verification
 
@@ -65,7 +67,7 @@ ADR-001 is related indirectly through R1's deterministic rule-based planning. AD
 | 2. One authoritative source per fact | PASS | Detailed requirements remain authoritative; the independent-review follow-up is the single detailed manual-browser record. Summaries link to it. |
 | 3. ADR decision records | PASS | All three ADRs document decisions, reasoning and rejected alternatives. |
 | 4. Concise-spec AC test mapping | PASS | Every AC listed in the concise specification has a documented test mapping; other ACs are explicitly outside the documented subset. |
-| 5. STATUS.md accuracy and length | PASS | Latest 70-test result and branch/worktree context recorded; STATUS.md is under 28 lines. |
+| 5. STATUS.md accuracy and length | PASS | The 70-test pre-merge result and branch/worktree context were recorded. The historical count was 29 lines (see metric at line 819); the current STATUS.md is 22 lines. |
 | 6. Project skill | PASS | The skill exists, is routed by CLAUDE.md, and gives review procedure and restrictions. |
 | 7. Cross-document consistency | PASS | Requirements, specification, ADRs, architecture, tests and evidence agree on the reviewed behavior. |
 | 8. AC3 traceability | PASS | AC3 links to R10/R12 and T30; the earlier T09 mis-mapping is explicitly corrected. |
@@ -841,6 +843,6 @@ A save-time validation initially found 30 lines. One unnecessary blank line was 
 
 The Project Brain passed the final documentation review. All five problems discovered across the review rounds were corrected and verified. Two non-blocking optional improvements remain.
 
-OD10 and other unresolved implementation questions remain open. Application implementation has not started, and no software tests have been executed.
+OD10 and other unresolved implementation questions remain open. **Historical conclusion at the time of the original Brain review:** application implementation had not started and no software tests had been executed. Subsequent implementation and dated pytest results are documented above and in [current status](STATUS.md).
 
 These results establish documentation verification in the reviewed scenarios, not runtime correctness.
