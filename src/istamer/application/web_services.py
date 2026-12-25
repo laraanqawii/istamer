@@ -478,10 +478,18 @@ class WebServices(Services):
                     for item in [p]+merged:
                         item.status='CANCELLED'; put(c,'plans',item.id,item); audit(c,'PLAN_CANCELLED',user,now,plan_id=item.id,version=item.version,reason='Verified recovery; no operational changes.')
                     return p
-            if not merged and acts==p.actions and unresolved==p.unresolved and p.status!='EXECUTION_FAILED': return p
             errors=validate(acts,ts,em,s,now)
+            status='REVIEW_REQUIRED' if errors else 'PENDING_APPROVAL'
+            if not merged and acts==p.actions and unresolved==p.unresolved and p.status!='EXECUTION_FAILED':
+                if p.status==status and p.errors==errors: return p
+                # A review-only refresh does not create a plan version when
+                # actions and scope are unchanged, per R32–R33.
+                refreshed=Plan(pid,p.version,acts,unresolved,status,errors)
+                save_plan(c,refreshed)
+                audit(c,'PLAN_REASSESSED',user,now,plan_id=pid,version=p.version,status=status,errors=errors)
+                return refreshed
             # This explicit regeneration constitutes review of prior failure, never approval or retry.
-            updated=Plan(pid,p.version+1,acts,unresolved,'REVIEW_REQUIRED' if errors else 'PENDING_APPROVAL',errors)
+            updated=Plan(pid,p.version+1,acts,unresolved,status,errors)
             save_plan(c,updated)
             for other in merged:
                 other.status='CANCELLED'; put(c,'plans',other.id,other); audit(c,'PLAN_CONSOLIDATED',user,now,plan_id=other.id,version=other.version,retained=pid,approval_invalidated=True)

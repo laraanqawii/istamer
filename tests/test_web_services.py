@@ -53,6 +53,28 @@ def test_consolidation_preserves_versions_and_unique_membership(svc):
     assert d['tasks']['K03'].employee_id=='E05'
     with svc.db.transaction() as c: assert p.id+':1' in all_rows(c,'versions') and q.id+':1' in all_rows(c,'versions')
 
+def test_reassess_invalid_plan_stays_blocked(svc):
+    from istamer.application.services import save_plan
+    from istamer.domain.models import Action, Plan
+    with svc.db.transaction() as c:
+        employees,_,_=load(c)
+        for eid,employee in employees.items():
+            put(c,'employees',eid,replace(employee,availability='UNAVAILABLE',confirmed_at=None,remote_ready=False))
+        put(c,'tasks','K05',Task('K05','Fictional access task','E02','support',600,660,720,
+            remote_supported=True,obstacle=True,safe_for_demo=True))
+        plan=Plan('BUG-01-INVALID',1,[Action('K05','E02','REMOTE',600,660,'REMOTE',
+            'Keep original employee; confirmed remote work.')],{},'REVIEW_REQUIRED',[
+            'E02: missing current AVAILABLE confirmation.',
+            'K05: remote readiness or support missing.',
+        ])
+        save_plan(c,plan)
+    updated=svc.regenerate('A01',plan.id,plan.version,[])
+    assert updated.status=='REVIEW_REQUIRED'
+    assert updated.errors
+    assert not updated.actions
+    with pytest.raises(ValueError,match='non-executable'):
+        svc.approve_and_execute('A01',updated.id,updated.version,svc.now())
+
 def test_post_commit_scoped_change_view(svc):
     p=svc.generate_current('A01',['K03']); a=p.actions[0]
     assert not svc.dashboard(a.employee_id)['notices']
