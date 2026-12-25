@@ -33,6 +33,7 @@ Team leaders need Istamer to:
 - Monitor team availability, assigned tasks, and deadlines.
 - Identify tasks affected by disruptions.
 - Review proposed task redistribution within their teams.
+- For plans spanning multiple teams, see only the impact relevant to their own team.
 - Coordinate work and communicate changes to team members.
 
 ### 2.3 Employee

@@ -97,13 +97,13 @@ Expire confirmation at the earliest of the company validity period ending, shift
 
 ### R7 — Working hours and requests
 
-Send requests and reminders only during scheduled working hours. At shift end cancel pending requests and their timeouts, set availability to UNKNOWN and send no further reminders. Do not count cancellation as a missed or overdue response. At the next shift start reassess need. If still necessary issue a new request with the full timeout. Keep UNKNOWN until explicit confirmation. Continue planning with other eligible employees.
+Use `Asia/Hebron` for local business dates, working-hour checks, shift boundaries, and scheduler decisions. Persist timestamps as UTC. Send requests and reminders only during scheduled working hours. At shift end cancel pending requests and their timeouts, set availability to UNKNOWN and send no further reminders. Do not count cancellation as a missed or overdue response. At the next shift start reassess need. If still necessary issue a new request with the full timeout. Keep UNKNOWN until explicit confirmation. Continue planning with other eligible employees.
 
 <a id="r8"></a>
 
 ### R8 — Timeout
 
-If the company response timeout expires during working hours without a response, send exactly one automatic reminder per expired request, notify the authorized administrator, keep UNKNOWN, trigger impact analysis and continue safe planning. Leave further follow-up to authorized administrators under R2, R4 and R7.
+If the company response timeout expires during working hours without a response, persist exactly one automatic in-app reminder per expired request, persist an in-app notice for each authorized administrator, keep UNKNOWN, trigger impact analysis and continue safe planning. Retry transient notification processing failures in later scheduler cycles using persistent identifiers and idempotent operations. Leave further follow-up to authorized administrators under R2, R4 and R7.
 
 <a id="r9"></a>
 
@@ -306,7 +306,7 @@ If any check fails, apply nothing, invalidate approval, set REVIEW_REQUIRED and 
 
 ### R38 — Atomic execution
 
-After final validation, commit all approved assignments, work arrangements, schedule and deadline changes as one unit. Set EXECUTED, record administrator, plan version, approval and execution times, and notify affected employees under R47. Prevent duplicate execution of the same version. Execution applies operational changes within Istamer without completing tasks. Keep unresolved partial-plan tasks flagged and conditional periods subject to reconfirmation.
+After final validation, commit all approved assignments, work arrangements, schedule and deadline changes as one unit. In the existing execution audit record, persist each action's complete previous and resulting employee assignment, work arrangement, schedule and deadline. Commit these snapshots atomically with the operational changes and execution status; a rolled-back execution must not retain a partial successful-execution snapshot. Set EXECUTED, record administrator, plan version, approval and execution times, and create persistent in-app notifications for affected employees under R47 only after the operational commitment succeeds. Prevent duplicate execution of the same version. Execution applies operational changes within Istamer without completing tasks. Keep unresolved partial-plan tasks flagged and conditional periods subject to reconfirmation.
 
 <a id="r39"></a>
 
@@ -336,13 +336,13 @@ Apply [ADR-003](../decisions/ADR-003-employee-privacy.md) to all planning inputs
 
 ### R43 — Role-based access
 
-Enforce ADR-003 role-based access and least privilege. Employees manage their own availability and permitted profile information and see their tasks and approved changes. They cannot change permissions or verified qualifications independently. Team leaders see only necessary team information and team proposals. Only authorized administrators manage company settings and decide plans within their authority.
+Enforce ADR-003 role-based access and least privilege. Employees manage their own availability and permitted profile information and see their tasks and approved changes. They cannot change permissions or verified qualifications independently. Team leaders see only their own team's employees and tasks and relevant team proposals. For a cross-team plan, expose only the impact relevant to the Team Leader's own team; do not expose other teams' employee identities or unauthorized details. Team Leaders may not submit cross-team proposals. Cross-team proposals are restricted to authorized administrators. Team Leaders do not gain plan generation, modification, approval, rejection, or execution authority. Only authorized administrators manage company settings and decide plans within their authority.
 
 <a id="r44"></a>
 
 ### R44 — Protection and audit
 
-Apply all mandatory lifecycle safeguards in [ADR-003 section 5](../decisions/ADR-003-employee-privacy.md), including transparency, misuse reporting, secure handling and authentication, fictional data for development, testing and demonstrations, audit, retention and deletion. Log sensitive access, modifications, deletions and administrative actions. Keep versions and decisions under applicable retention policies without unnecessary personal details. Apply retention to logs and backups.
+Apply all mandatory lifecycle safeguards in [ADR-003 section 5](../decisions/ADR-003-employee-privacy.md), including transparency, misuse reporting, secure handling and authentication, fictional data for development, testing and demonstrations, audit, retention and deletion. Log sensitive access, modifications, deletions and administrative actions. Keep versions and decisions under applicable retention policies without unnecessary personal details. Apply retention to logs and backups. Retain notifications and execution audit records throughout the MVP lifecycle, without automatic deletion during the MVP. This does not define post-MVP retention or replace other applicable data-retention requirements.
 
 <a id="r45"></a>
 
@@ -360,7 +360,7 @@ Concurrent execution must not bypass validation. Reflect successful changes in o
 
 ### R47 — Notification delivery after commitment
 
-Send employee change confirmations only after successful whole-plan commitment. A later delivery failure leaves the plan EXECUTED and all changes applied. Distinguish delivery failure from R39. Never invalidate completed execution or execute the plan again because of delivery failure.
+Use persistent SQLite-backed in-app notifications; Version 1 does not send email, SMS, or notifications through third-party services. A notification is available to its intended recipient when its record is successfully persisted. Support unread and read states. Persist administrator notices so they remain available when the administrator signs in, including when the administrator was offline when the notice was created. Send employee change confirmations only after successful whole-plan commitment. A later notification failure leaves the plan EXECUTED and all changes applied. Retry transient notification processing failures in later scheduler cycles using persistent identifiers and idempotent operations. A failed notification must not block processing other eligible notifications. Distinguish notification failure from R39 and report it with M35. Never invalidate completed execution or execute the plan again because of notification failure. Advanced permanent-failure handling and retry limits are Future Work. Apply the same in-app channel to confirmation requests, reminders and administrator notices required by R7–R8 and other applicable rules, subject to their working-hour restrictions.
 
 ## 6. Exact System Messages
 
@@ -464,7 +464,7 @@ Replace placeholders only with verified, permitted operational details. Apply R4
 
 **When** the configured timeout expires during the shift
 
-**Then** send M4 exactly once and M7 to the administrator, retain UNKNOWN and trigger analysis.
+**Then** create exactly one persistent in-app M4 for the employee and an in-app M7 for the authorized administrator, retain UNKNOWN and trigger analysis.
 
 ### AC7 — Shift end
 
@@ -484,7 +484,7 @@ Replace placeholders only with verified, permitted operational details. Apply R4
 
 **When** the next shift starts and confirmation is still needed
 
-**Then** issue a fresh request with the full timeout and keep UNKNOWN pending confirmation.
+**Then** issue a fresh request with the full timeout through the in-app workflow and keep UNKNOWN pending confirmation.
 
 ### AC9 — Late response
 
@@ -774,7 +774,7 @@ Replace placeholders only with verified, permitted operational details. Apply R4
 
 **When** an authorized administrator selects Approve & Execute and final checks pass
 
-**Then** commit all actions together, set EXECUTED, record required audit data and notify affected employees after commitment.
+**Then** commit all actions and their complete before-and-after execution snapshots together, set EXECUTED, record required audit data, and create persistent in-app notifications for affected employees after commitment.
 
 ### AC38 — Failed validation
 
@@ -794,7 +794,7 @@ Replace placeholders only with verified, permitted operational details. Apply R4
 
 **When** a technical error prevents commitment
 
-**Then** roll back all changes, set EXECUTION_FAILED, invalidate approval and send no employee success notice.
+**Then** roll back all changes and snapshots, set EXECUTION_FAILED, invalidate approval and create no employee success notification.
 
 ### AC40 — Retry
 
@@ -894,7 +894,7 @@ Replace placeholders only with verified, permitted operational details. Apply R4
 
 **When** an employee notification fails
 
-**Then** retain EXECUTED and all changes, distinguish delivery failure with M35 and never repeat execution.
+**Then** retain EXECUTED and all changes, distinguish in-app notification failure with M35 and never repeat execution.
 
 ### AC50 — Overlap during review
 
@@ -915,6 +915,54 @@ Replace placeholders only with verified, permitted operational details. Apply R4
 **When** analysis identifies it again
 
 **Then** preserve failure history, prevent duplicate membership and require administrator review, fresh approval and successful revalidation before execution.
+
+<a id="ac52--execution-snapshots"></a>
+
+### AC52 — Execution snapshots
+
+**Related Rules** [R38](#r38), [R39](#r39), [R44](#r44)
+
+**Given** an approved plan with one or more actions and the current task assignments, arrangements, schedules and deadlines
+
+**When** the whole plan commits successfully
+
+**Then** the existing execution audit record preserves the previous and resulting employee assignment, work arrangement, schedule and deadline for every action. If execution rolls back, no partial successful-execution snapshot is retained.
+
+<a id="ac53--team-leader-view-of-a-cross-team-plan"></a>
+
+### AC53 — Team Leader view of a cross-team plan
+
+**Related Rules** [R43](#r43), [R44](#r44)
+
+**Given** a plan affects tasks in more than one team
+
+**When** a Team Leader views the plan
+
+**Then** show only the impact relevant to that leader's own team, expose no other teams' employee identities or unauthorized details, deny cross-team proposal submission, and deny plan generation, modification, approval, rejection and execution.
+
+<a id="ac54--persistent-notification-states"></a>
+
+### AC54 — Persistent notification states
+
+**Related Rules** [R8](#r8), [R44](#r44), [R47](#r47)
+
+**Given** an in-app notification has been persisted for an employee or authorized administrator
+
+**When** the recipient signs in after application restart and later marks the notification read
+
+**Then** the notification remains available to that recipient across restart, changes from unread to read, and remains retained throughout the MVP lifecycle.
+
+<a id="ac55--scheduler-recovery-and-idempotency"></a>
+
+### AC55 — Scheduler recovery and idempotency
+
+**Related Rules** [R6](#r6), [R7](#r7), [R8](#r8), [R47](#r47)
+
+**Given** due confirmation or notification work is pending while the scheduler is stopped
+
+**When** the scheduler starts or repeats a cycle
+
+**Then** process eligible overdue work using `Asia/Hebron` shift boundaries, cancel work that has passed shift end, resume next-shift reassessment, and do not create duplicate reminders or notifications.
 
 ## 8. Out of Scope
 
@@ -940,9 +988,10 @@ OD8 was resolved by R32 and AC50–AC51. The remaining IDs retain their original
 | OD6 | Allocation of operational time across feasible schedules and ranking with conditional capacity | Planning engine design |
 | OD7 | Retained plan ID selection during consolidation | Architecture and implementation design |
 | OD9 | Verification of operational corrections and qualifications | Employee management specification |
-| OD10 | Delivery channels, notification recovery and handling when no authorized administrator is working | Notification design |
+| OD10 | **Resolved for MVP:** SQLite-backed in-app notifications only; a notice is available when persisted, with unread/read states and offline administrator persistence; retry transient failures on later scheduler cycles; and isolate notification work so a failed employee notice does not block other eligible notices. External channels are excluded. Advanced permanent-failure handling and retry limits are Future Work. | Approved owner decision |
 | OD11 | Reporting periods and conventions for multiple extensions | Reporting specification |
-| OD12 | Retention periods, detailed permissions and security controls | Security and architecture design |
+| OD12 | **Resolved for MVP:** retain notifications and execution audit records throughout the MVP without automatic deletion; Team Leaders see only own-team tasks, employees, and relevant plan impact, with no other-team employee identities or unauthorized details; Team Leaders may not submit cross-team proposals, which remain Administrator-only. Other detailed permissions/security controls and post-MVP retention remain open. | Approved owner decision; remaining permissions require human decision |
+| OD13 | **Resolved for MVP:** one lightweight scheduler checks every 60 seconds, uses Asia/Hebron for business/shift calculations and UTC timestamps, resumes eligible overdue work after restart subject to shift rules, and uses persistent identifiers, SQLite uniqueness constraints, and idempotent operations for duplicate prevention. | Approved owner decision |
 
 ## 10. Related Decisions
 

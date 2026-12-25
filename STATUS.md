@@ -1,27 +1,36 @@
 # Istamer — Project Status
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 
 ## Done
-- Set up the project and GitHub collaboration. Defined the product and accepted three ADRs.
-- Documented the specification, requirements, architecture, and 12 acceptance tests, including 5 nasty inputs.
-- Validated the reusable continuity plan review skill against a fictional scenario.
-- Finalized CLAUDE.md as the entry point and completed Project Brain documentation and verification.
-- Stranger Test improved from 5/10 to 10/10. Trap Tests passed 2/2. Trace Test passed with observations in 38 seconds.
-- Final Brain Review passed 12/12. Resolved all five confirmed problems (P01–P04 and N01) and completed O03 and O04.
-- Documented final verification evidence in [EVIDENCE.md](EVIDENCE.md).
 
-## In progress
-- Streamlit prototype ran on Windows; 13 tests passed in 14.88s. Flask/HTML migration and demo management workflows added.
-- Build: 22 backend tests passed; Flask route suite skipped (dependency unavailable). Templates rendered with Jinja; live web testing pending.
+- Product boundaries and ADR-001–ADR-003 are documented. `CLAUDE.md` remains the Project Brain entry point.
+- Phase 1 backend review and implementation are complete. Existing availability rules and Team Leader authorization boundaries are preserved.
+- Phase 2 approved backend scope is implemented: full before/after execution snapshots in the existing audit record; SQLite-backed in-app notifications; confirmation request, reminder, expiry, shift-end and next-shift processing; a separate 60-second scheduler; and safe own-team Team Leader impact projection.
+- Notification retrieval and read-state endpoints are recipient scoped. Existing frontend files and approved-change history are unchanged.
+- Focused automated tests cover availability expiry, UNKNOWN assignment exclusion, scheduler restart/idempotency, notification read state and persistence, execution rollback and retry, and Team Leader scope.
+- Complete automated suite: `.venv/bin/python -m pytest -q` — **41 passed** on 2026-12-25.
+- `git diff --check` passed for the Phase 2 changes.
+
+## Remaining work and limits
+
+- A visible notification center is not part of this backend implementation. The frontend can consume `GET /notifications` and `POST /notifications/<id>/read`; existing `/changes` remains compatible.
+- Requirements OD1–OD7, OD9, OD11, and remaining detailed permissions/security and post-MVP retention in OD12 remain open. OD10 notification behavior and OD13 scheduler operation are resolved and implemented for the MVP. Advanced permanent notification failure handling and retry limits are Future Work.
+- Full browser walkthrough, production authentication, deployment controls, concurrent execution stress testing, and wider production-policy verification remain outstanding.
+- The MVP retains notifications and execution audit history without automatic deletion. Post-MVP retention remains an OD12 decision.
 
 ## Next
-1. Install Flask and run the web app and route tests locally.
-2. Resolve open decisions, test acceptance scenarios and document remaining gaps.
-3. Fix defects, document actual results, and prepare the demonstration.
+
+1. Review the Phase 2 diff and confirm the notification API/UI handoff with the frontend owner.
+2. Obtain human approval before any follow-up changes outside the approved Phase 2 scope.
 
 ## Blocked / Waiting
-- Flask unavailable in build environment; team can install locally. O01 and O02 remain optional.
 
-## Open Questions
-- Disruption verification, time calculations, notification recovery, and notification delivery channels (OD10) remain unresolved.
-- See [requirements section 9](docs/requirements/001-continuity-planning.md#9-open-details) and [architecture section 11](docs/ARCHITECTURE.md#11-open-implementation-details-and-risks) for all open details.
+- No implementation is blocked by an open decision in the approved Phase 2 scope. Remaining OD items above do not block this MVP backend work.
+- No commit or push has been made.
+
+## References
+
+- [Requirements](docs/requirements/001-continuity-planning.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Acceptance tests](tests/tests-001.md)
+- [Web implementation notes](docs/WEB_IMPLEMENTATION.md)

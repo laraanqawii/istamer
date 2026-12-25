@@ -37,3 +37,65 @@ def test_employee_and_team_scope(app):
     leader=app.test_client(); csrf=login(leader,'L01')
     for path in ['/employees','/tasks','/plans']: assert leader.get(path).status_code==200
     assert leader.post('/plans/generate',data={'_csrf':csrf,'tasks':'K01'}).status_code==403
+
+def test_team_leader_cannot_read_out_of_scope_records_or_mutate_admin_data(app):
+    from dataclasses import replace
+    from istamer.application.services import load
+    from istamer.infrastructure.repositories import put
+    svc=app.extensions['istamer_service']
+    plan=svc.generate_current('A01',['K01','K04'])
+    with svc.db.transaction() as c:
+        employees,_,_=load(c)
+        put(c,'employees','E06',replace(employees['E06'],team='Finance'))
+
+    leader=app.test_client(); csrf=login(leader,'L01')
+    for path in ['/employees','/employees?edit=E06','/tasks','/tasks?edit=K04']:
+        response=leader.get(path)
+        assert response.status_code==200
+        assert b'E06' not in response.data and b'K04' not in response.data
+    detail=leader.get(f'/plans/{plan.id}')
+    assert detail.status_code==200
+    assert b'K01' in detail.data
+    assert b'K04' not in detail.data and b'E06' not in detail.data
+    assert leader.post('/plans/generate',data={'_csrf':csrf,'tasks':['K01','K04']}).status_code==403
+
+    for path,data in [
+        ('/employees/save',{}),
+        ('/tasks/save',{}),
+        ('/catalog/skills',{}),
+        ('/plans/generate',{'tasks':'K01'}),
+        (f'/plans/{plan.id}/modify',{}),
+        (f'/plans/{plan.id}/regenerate',{}),
+        (f'/plans/{plan.id}/approve',{'approval':'yes','version':'1'}),
+        (f'/plans/{plan.id}/reject',{'version':'1','reason':'test'}),
+        ('/settings',{}),
+        ('/clock',{}),
+    ]:
+        assert leader.post(path,data={'_csrf':csrf,**data}).status_code==403, path
+
+def test_sqlite_state_survives_application_restart(tmp_path):
+    database=tmp_path/'restart-check.sqlite3'
+    first=create_app(database,testing=True)
+    svc=first.extensions['istamer_service']
+    svc.confirm('E01','UNAVAILABLE',False,False)
+    svc.advance_clock('A01',500)
+
+    # Recreate the Flask app over the same isolated file, as after a process restart.
+    second=create_app(database,testing=True)
+    state=second.extensions['istamer_service'].dashboard('A01')
+    assert state['employees']['E01'].availability=='UNAVAILABLE'
+    assert state['statuses']['E01']=='UNAVAILABLE'
+    assert state['now']==500
+
+def test_notifications_are_recipient_scoped_and_readable(app):
+    svc=app.extensions['istamer_service']
+    svc.notifications.create('A01','TEST','Admin notice','Offline safe',key='test:admin')
+    admin=app.test_client(); csrf=login(admin,'A01')
+    response=admin.get('/notifications')
+    assert response.status_code==200 and response.json[0]['id']=='test:admin'
+    response=admin.post('/notifications/test:admin/read',data={'_csrf':csrf})
+    assert response.status_code==200 and response.json['state']=='READ'
+
+    employee=app.test_client(); csrf=login(employee,'E01')
+    assert employee.get('/notifications').json==[]
+    assert employee.post('/notifications/test:admin/read',data={'_csrf':csrf}).status_code==404

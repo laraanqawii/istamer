@@ -1,11 +1,9 @@
-"""Administrative and reporting workflows for the local, fictional web demo.
-
-Unresolved production conventions (OD1–OD12) are not approved here. All time
-values are minutes on the explicitly fixed demo date; no real notification is sent.
-"""
+"""Administrative workflows and persisted notification/scheduler use cases."""
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 import re
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 from .services import Services, load, audit, plan_obj, save_plan, ACTIVE
 from .authorization import require_admin, require_self
 from ..domain.models import Employee, Task, Settings, Action, Plan
@@ -13,6 +11,7 @@ from ..domain.impact import impact, current_status
 from ..domain.planning import generate
 from ..domain.validation import validate
 from ..infrastructure.repositories import put, all_rows
+from ..infrastructure.notifications import as_utc, utc_text
 from ..infrastructure.authentication import hash_password
 
 
@@ -93,7 +92,15 @@ def after_change(c,user,now):
     capture_impact(c,now); reconcile_recoveries(c,user,now)
 
 
+HEBRON=ZoneInfo('Asia/Hebron')
+UTC=timezone.utc
+
+
 class WebServices(Services):
+    def __init__(self,db,notifications=None,utc_clock=None):
+        super().__init__(db,notifications)
+        self.utc_clock=utc_clock or (lambda:datetime.now(UTC))
+
     def effective_now(self,c,now):
         return all_rows(c,'scenario')['clock']['minute']
 
@@ -110,6 +117,148 @@ class WebServices(Services):
 
     def now(self):
         with self.db.transaction() as c: return all_rows(c,'scenario')['clock']['minute']
+
+    @staticmethod
+    def _shift_end_utc(employee, local_now):
+        end=local_now.replace(hour=employee.shift_end//60,minute=employee.shift_end%60,second=0,microsecond=0)
+        if end<=local_now:
+            end=end+timedelta(days=1)
+        return end.astimezone(UTC)
+
+    def _create_confirmation_request(self,c,employee,settings,source_key,now):
+        now=as_utc(now); local=now.astimezone(HEBRON)
+        minute=local.hour*60+local.minute
+        if not employee.shift_start<=minute<employee.shift_end:
+            return None
+        request_id=source_key
+        existing=all_rows(c,'confirmation_requests').get(request_id)
+        if existing:
+            return existing
+        shift_end=self._shift_end_utc(employee,local)
+        request={
+            'id':request_id,'employee_id':employee.id,'business_date':local.date().isoformat(),
+            'created_at_utc':utc_text(now),
+            'due_at_utc':utc_text(now+timedelta(minutes=settings.timeout_minutes)),
+            'shift_end_at_utc':utc_text(shift_end),'state':'PENDING','reminder_created':False,
+            'source_key':source_key,
+        }
+        put(c,'confirmation_requests',request_id,request)
+        self.notifications.persist_in_transaction(
+            c,f'confirmation-request:{request_id}:{employee.id}',employee.id,
+            'AVAILABILITY_REQUEST','Availability confirmation requested',
+            'Please confirm your current availability for work. You do not need to provide private reasons.',
+            {'request_id':request_id,'employee_id':employee.id},now=now)
+        return request
+
+    def _record_confirmation(self,c,employee,status,now):
+        now=as_utc(now); local=now.astimezone(HEBRON)
+        end=self._shift_end_utc(employee,local)
+        _,_,settings=load(c)
+        valid_until=min(now+timedelta(minutes=settings.validity_minutes),end)
+        row={'employee_id':employee.id,'status':status,'state':'CURRENT',
+             'confirmed_at_utc':utc_text(now),'valid_until_utc':utc_text(valid_until),
+             'shift_end_at_utc':utc_text(end)}
+        put(c,'availability_confirmations',employee.id,row)
+        for key,request in all_rows(c,'confirmation_requests').items():
+            if request.get('employee_id')==employee.id and request.get('business_date')==local.date().isoformat() and request.get('state') in ('PENDING','REMINDER_SENT'):
+                request['state']='CONFIRMED'; put(c,'confirmation_requests',key,request)
+
+    def mark_notification_read(self,user,notification_id,now=None):
+        with self.db.transaction() as c:
+            self.actor(c,user)
+            row=all_rows(c,'notifications').get(notification_id)
+            if not row or row.get('recipient')!=user:
+                raise PermissionError('Notification is not available to this account.')
+        return self.notifications.mark_read(user,notification_id,now=now or self.utc_clock())
+
+    def notifications_for(self,user):
+        with self.db.transaction() as c:
+            self.actor(c,user)
+            return self.notifications.for_recipient_in_transaction(c,user)
+
+    def run_scheduler_cycle(self,now=None):
+        """Run due work once; safe to call on startup and on each 60-second tick."""
+        now=as_utc(now or self.utc_clock()); local=now.astimezone(HEBRON)
+        minute=local.hour*60+local.minute
+        counts={'expired':0,'cancelled':0,'requests':0,'reminders':0,'notifications':0}
+        with self.db.transaction() as c:
+            em,ts,settings=load(c)
+            confirmations=all_rows(c,'availability_confirmations')
+            requests=all_rows(c,'confirmation_requests')
+            for eid,row in confirmations.items():
+                if row.get('state')!='CURRENT': continue
+                if now>=datetime.fromisoformat(row['valid_until_utc'].replace('Z','+00:00')) or now>=datetime.fromisoformat(row['shift_end_at_utc'].replace('Z','+00:00')):
+                    employee=em.get(eid)
+                    if employee and employee.confirmed_at is not None:
+                        put(c,'employees',eid,replace(employee,confirmed_at=None))
+                        em[eid]=replace(employee,confirmed_at=None)
+                    row['state']='EXPIRED'; put(c,'availability_confirmations',eid,row)
+                    confirmations[eid]=row; counts['expired']+=1
+
+            for request_id,request in requests.items():
+                if request.get('state') not in ('PENDING','REMINDER_SENT'): continue
+                shift_end=datetime.fromisoformat(request['shift_end_at_utc'].replace('Z','+00:00'))
+                if now>=shift_end or local.date().isoformat()>request['business_date']:
+                    request['state']='CANCELLED_SHIFT_END'
+                    put(c,'confirmation_requests',request_id,request)
+                    employee=em.get(request['employee_id'])
+                    if employee and employee.confirmed_at is not None:
+                        employee=replace(employee,confirmed_at=None)
+                        put(c,'employees',employee.id,employee); em[employee.id]=employee
+                    counts['cancelled']+=1
+                    continue
+                if request.get('state')!='PENDING': continue
+                due=datetime.fromisoformat(request['due_at_utc'].replace('Z','+00:00'))
+                if now<due: continue
+                employee=em.get(request['employee_id'])
+                if not employee: continue
+                request['state']='REMINDER_SENT'; request['reminder_created']=True
+                put(c,'confirmation_requests',request_id,request)
+                self.notifications.persist_in_transaction(
+                    c,f'availability-reminder:{request_id}',employee.id,'AVAILABILITY_REMINDER',
+                    'Availability confirmation reminder',
+                    'Reminder: Please confirm your current availability for work.',
+                    {'request_id':request_id,'employee_id':employee.id},now=now)
+                for admin_id,account in all_rows(c,'accounts').items():
+                    if account.get('role')=='ADMIN':
+                        self.notifications.persist_in_transaction(
+                            c,f'availability-missing:{request_id}:{admin_id}',admin_id,
+                            'AVAILABILITY_MISSING','Availability confirmation is missing',
+                            f'Availability confirmation is missing for {employee.name}. Their availability remains UNKNOWN.',
+                            {'request_id':request_id,'employee_id':employee.id},now=now)
+                impacts={task.id:impact(task,employee,minute,settings) for task in ts.values()
+                         if task.active and task.employee_id==employee.id}
+                audit(c,'IMPACT_ANALYZED','scheduler',minute,employee_id=employee.id,request_id=request_id,impacts=impacts)
+                counts['reminders']+=1
+
+            # On startup or during the current shift, reassess employees with
+            # active commitments whose latest persisted confirmation is absent or expired.
+            for eid,employee in em.items():
+                if not employee.shift_start<=minute<employee.shift_end: continue
+                if not any(task.active and task.employee_id==eid for task in ts.values()): continue
+                latest=confirmations.get(eid)
+                confirmed_at=(datetime.fromisoformat(latest['confirmed_at_utc'].replace('Z','+00:00')) if latest else None)
+                valid=bool(latest and latest.get('state')=='CURRENT' and confirmed_at<=now
+                           and now<datetime.fromisoformat(latest['valid_until_utc'].replace('Z','+00:00'))
+                           and now<datetime.fromisoformat(latest['shift_end_at_utc'].replace('Z','+00:00')))
+                if valid: continue
+                same_shift=[r for r in all_rows(c,'confirmation_requests').values()
+                            if r.get('employee_id')==eid and r.get('business_date')==local.date().isoformat()
+                            and r.get('state') in ('PENDING','REMINDER_SENT')]
+                if same_shift: continue
+                source_key=(f'shift:{eid}:{local.date().isoformat()}' if not latest else
+                    f"reconfirm:{eid}:{local.date().isoformat()}:{latest.get('valid_until_utc','expired')}")
+                request=self._create_confirmation_request(c,employee,settings,
+                    source_key,now)
+                if request: counts['requests']+=1
+
+        # Notification processing is separate from operational plan execution.
+        try:
+            counts['notifications']=self.notifications.process_pending_execution_notifications(now=now)
+        except Exception:
+            # Committed audit events remain PENDING/RETRY and are picked up next cycle.
+            pass
+        return counts
 
     def role(self,user):
         with self.db.transaction() as c:
@@ -134,10 +283,15 @@ class WebServices(Services):
                 # No full cross-team plan or employee data leaks. Show only current team tasks and safe operational summaries.
                 for raw in all_rows(c,'plans').values():
                     p=plan_obj(raw); scoped={k for k in task_scope(p) if k in ts}
-                    if scoped:
+                    team_actions=[action for action in p.actions if action.employee_id in em]
+                    has_team_employee=bool(team_actions)
+                    if scoped or has_team_employee:
                         safe_actions=[replace(x,reason='Team-scoped proposal; administrator reviews full plan.') for x in p.actions if x.task_id in scoped and x.employee_id in em]
                         hidden=(scoped-{x.task_id for x in safe_actions})
-                        plans.append(Plan(p.id,p.version,safe_actions,{k:'Requires administrator coordination or review.' for k in hidden},p.status,[]))
+                        unresolved={k:'Requires administrator coordination or review.' for k in hidden}
+                        if has_team_employee and not scoped:
+                            unresolved={'Team impact':f'The plan contains {len(team_actions)} proposed assignment(s) affecting your team; an administrator reviews the full plan.'}
+                        plans.append(Plan(p.id,p.version,safe_actions,unresolved,p.status,[]))
             notices=[]
             # Post-commit changes read from the durable audit. This is a view, not delivery or recovery under OD10.
             if a['role']=='EMPLOYEE':
@@ -146,8 +300,9 @@ class WebServices(Services):
                         for change in event.get('changes',[]):
                             if a['employee_id'] in (change['previous_employee'],change['employee_id']):
                                 notices.append({'task_id':change['task_id'],'assigned':change['employee_id']==a['employee_id'],'arrangement':change['arrangement'] if change['employee_id']==a['employee_id'] else None,'start':change['start'] if change['employee_id']==a['employee_id'] else None,'end':change['end'] if change['employee_id']==a['employee_id'] else None,'minute':event['minute']})
+            notifications=self.notifications.for_recipient_in_transaction(c,user)
             audit(c,'SCOPED_READ',user,now,scope=a['role'])
-            return dict(role=a['role'],employees=em,tasks=ts,settings=s,plans=plans,events=events,disruptions=disruptions,departments=departments,skills=skills,statuses=statuses,impacts=impacts,notices=notices,now=now)
+            return dict(role=a['role'],employees=em,tasks=ts,settings=s,plans=plans,events=events,disruptions=disruptions,departments=departments,skills=skills,statuses=statuses,impacts=impacts,notices=notices,notifications=notifications,now=now)
 
     def add_catalog(self,user,kind,name):
         if kind not in ('skills','departments'): raise ValueError('Invalid catalog.')
@@ -211,6 +366,9 @@ class WebServices(Services):
             put(c,'disruptions',did,dict(id=did,title=title,kind=kind,task_ids=sorted(set(task_ids)),state='VERIFIED',created_at=now,actor=user))
             for k in set(task_ids):
                 t=ts[k]; put(c,'tasks',k,replace(t,obstacle=True)); e=em[t.employee_id]; put(c,'employees',e.id,replace(e,confirmed_at=None))
+                old=all_rows(c,'availability_confirmations').get(e.id)
+                if old and old.get('state')=='CURRENT':
+                    old['state']='INVALIDATED'; put(c,'availability_confirmations',e.id,old)
             audit(c,'DISRUPTION_VERIFIED',user,now,disruption_id=did,task_ids=sorted(set(task_ids))); after_change(c,user,now); return did
 
     def resolve_disruption(self,user,did,verified):
@@ -227,10 +385,12 @@ class WebServices(Services):
     def confirm(self,user,status,remote_ready,workplace_access,now=None):
         if status not in ('AVAILABLE','UNAVAILABLE'): raise ValueError('Explicit confirmation required.')
         with self.db.transaction() as c:
-            now=all_rows(c,'scenario')['clock']['minute']; a=self.actor(c,user); eid=a.get('employee_id'); require_self(a,eid); em,_,_=load(c); e=em[eid]
-            if not e.shift_start<=now<e.shift_end: raise ValueError('Outside scheduled hours. No response is required.')
-            put(c,'employees',eid,replace(e,availability=status,confirmed_at=now,remote_ready=bool(remote_ready and status=='AVAILABLE'),workplace_access=bool(workplace_access and status=='AVAILABLE')))
-            audit(c,'CONFIRMATION',user,now,employee_id=eid); after_change(c,user,now)
+            minute=all_rows(c,'scenario')['clock']['minute']; a=self.actor(c,user); eid=a.get('employee_id'); require_self(a,eid); em,_,_=load(c); e=em[eid]
+            if not e.shift_start<=minute<e.shift_end: raise ValueError('Outside scheduled hours. No response is required.')
+            wall_now=as_utc(now or self.utc_clock())
+            updated=replace(e,availability=status,confirmed_at=minute,remote_ready=bool(remote_ready and status=='AVAILABLE'),workplace_access=bool(workplace_access and status=='AVAILABLE'))
+            put(c,'employees',eid,updated); self._record_confirmation(c,updated,status,wall_now)
+            audit(c,'CONFIRMATION',user,minute,employee_id=eid); after_change(c,user,minute)
 
     def change_settings(self,user,max_tasks,validity_minutes,timeout_minutes,max_extension_minutes):
         s=Settings(number(max_tasks,'Active tasks',1,30),number(validity_minutes,'Confirmation validity',1,1440),number(timeout_minutes,'Response timeout',1,1440),number(max_extension_minutes,'Cumulative extension',0,1440))
