@@ -293,13 +293,36 @@ class WebServices(Services):
                             unresolved={'Team impact':f'The plan contains {len(team_actions)} proposed assignment(s) affecting your team; an administrator reviews the full plan.'}
                         plans.append(Plan(p.id,p.version,safe_actions,unresolved,p.status,[]))
             notices=[]
-            # Post-commit changes read from the durable audit. This is a view, not delivery or recovery under OD10.
-            if a['role']=='EMPLOYEE':
+            if a['role'] in ('EMPLOYEE','TEAM_LEADER'):
+                visible={(p.id,p.version): {x.task_id for x in p.actions}
+                         for p in plans if p.status=='EXECUTED'}
+
+                def scoped_change(change):
+                    result={'task_id':change['task_id']}
+                    for side in ('before','after'):
+                        state=change.get(side)
+                        if state and state.get('employee_id') in em:
+                            result[side]={k:state.get(k) for k in
+                                          ('employee_id','arrangement','start','end','deadline')}
+                    return result
+
                 for event in all_rows(c,'audit').values():
-                    if event['event']=='EXECUTED':
+                    if event['event']!='EXECUTED':
+                        continue
+                    minute=event.get('execution_minute',event['minute'])
+                    if a['role']=='TEAM_LEADER':
+                        key=(event.get('plan_id'),event.get('version'))
+                        if key in visible:
+                            events.append(dict(event='EXECUTED',plan_id=key[0],version=key[1],
+                                               execution_minute=minute,
+                                               changes=[scoped_change(x) for x in event.get('changes',[])
+                                                        if x['task_id'] in visible[key]]))
+                    else:
                         for change in event.get('changes',[]):
-                            if a['employee_id'] in (change['previous_employee'],change['employee_id']):
-                                notices.append({'task_id':change['task_id'],'assigned':change['employee_id']==a['employee_id'],'arrangement':change['arrangement'] if change['employee_id']==a['employee_id'] else None,'start':change['start'] if change['employee_id']==a['employee_id'] else None,'end':change['end'] if change['employee_id']==a['employee_id'] else None,'minute':event['minute']})
+                            if a['employee_id'] in (change.get('previous_employee'),change.get('employee_id')):
+                                assigned=change.get('employee_id')==a['employee_id']
+                                legacy={k:change.get(k) if assigned else None for k in ('arrangement','start','end')}
+                                notices.append(dict(scoped_change(change),minute=minute,assigned=assigned,**legacy))
             notifications=self.notifications.for_recipient_in_transaction(c,user)
             audit(c,'SCOPED_READ',user,now,scope=a['role'])
             return dict(role=a['role'],employees=em,tasks=ts,settings=s,plans=plans,events=events,disruptions=disruptions,departments=departments,skills=skills,statuses=statuses,impacts=impacts,notices=notices,notifications=notifications,now=now)

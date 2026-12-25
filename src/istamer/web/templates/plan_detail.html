@@ -3,11 +3,11 @@
 {% set live=plan.status in active_statuses %}
 {% set execution=events|selectattr('event','equalto','EXECUTED')|selectattr('plan_id','equalto',plan.id)|selectattr('version','equalto',plan.version)|first|default(none) %}
 <div class="plan-banner {{ 'proposal' if live else 'archive' if not executed }}">
-<div><strong>{% if executed %}Approved operational changes committed{% if execution %} at {{ execution.execution_minute|time }}{% endif %}
+<div><strong>{% if executed %}Approved operational changes committed{% if execution and execution.execution_minute is defined %} at {{ execution.execution_minute|time }}{% endif %}
 {% elif plan.status=='EXECUTION_FAILED' %}Execution failed · Changes rolled back
 {% elif live %}Proposal · No changes applied
 {% else %}Closed proposal · No changes applied{% endif %}</strong>
-<p>{% if executed %}{% if execution %}Approved by {{ execution.actor }} at {{ execution.approval_minute|time }}. {% endif %}Execution does not mark tasks complete. No notifications were sent.
+<p>{% if executed %}{% if execution and execution.actor is defined and execution.approval_minute is defined %}Approved by {{ execution.actor }} at {{ execution.approval_minute|time }}. {% endif %}Execution does not mark tasks complete.
 {% elif plan.status=='REVIEW_REQUIRED' %}Review the issues below. An administrator must reassess or revise this version before approval.
 {% elif live %}Only an administrator can approve the whole version. Final validation runs before any change.
 {% else %}This version cannot be executed.{% endif %}
@@ -23,29 +23,31 @@
   {% set t=tasks[a.task_id] %}
   <article class="action-card">
     <div class="record-top"><div><strong>{{ t.title }}</strong><small>{{ t.id }} · {{ t.skill }} · {{ 'Critical' if t.critical else 'Standard' }}</small></div>{{ badge(a.kind) }}</div>
+    {% if executed %}
+      {% set change=execution.changes|default([])|selectattr('task_id','equalto',a.task_id)|first|default({}) if execution else {} %}
+      {% include 'snapshot.html' %}
+    {% else %}
     <div class="action-facts">
       {% if live %}
       <div><small>Current assignment · {{ impacts[t.id]|pretty }}</small>
         <b>{{ person(t.employee_id) }}</b>{{ t.arrangement|pretty }} · {{ t.start|time }}–{{ t.end|time }}
         <small>Due {{ t.deadline|time }}</small></div>
-      {% elif execution %}
-      {% set change=execution.changes|selectattr('task_id','equalto',t.id)|first|default(none) %}
-      {% if change %}<div><small>Original assignee before execution</small><b>{{ person(change.previous_employee) }}</b></div>{% endif %}
       {% endif %}
-      <div><small>{{ 'Executed' if executed else 'Proposed' if live else 'Archived' }} {{ 'replacement' if a.kind=='REASSIGN' or (live and t.employee_id!=a.employee_id) else 'assignment' }}</small>
+      <div><small>{{ 'Proposed' if live else 'Archived' }} {{ 'replacement' if a.kind=='REASSIGN' or (live and t.employee_id!=a.employee_id) else 'assignment' }}</small>
         <b>{{ person(a.employee_id) }}</b>{{ a.arrangement|pretty }} · {{ a.start|time }}–{{ a.end|time }}
         {% if live and a.employee_id in statuses %}
         <small>Shift {{ employees[a.employee_id].shift_start|time }}–{{ employees[a.employee_id].shift_end|time }} · {{ statuses[a.employee_id]|pretty }} now · {{ tasks.values()|selectattr('active')|selectattr('employee_id','equalto',a.employee_id)|list|length }} active tasks / {{ settings.max_tasks }} limit</small>
         {% endif %}
       </div>
       {% if a.new_deadline is not none %}
-      <div><small>{{ 'Executed' if executed else 'Proposed' }} deadline</small><b>{{ a.new_deadline|time }}</b>
+      <div><small>{{ 'Proposed' if live else 'Archived' }} deadline</small><b>{{ a.new_deadline|time }}</b>
         <small>Original {{ t.original_deadline|time }} · Current {{ t.deadline|time }}</small>
         {% if live %}<small>Requested change {{ a.new_deadline-t.deadline }} min</small>{% endif %}
         {% for h in t.extension_history if h.plan_id==plan.id and h.version==plan.version %}<small>Extended from {{ h.old_deadline|time }} by {{ h.new_deadline-h.old_deadline }} min</small>{% endfor %}
       </div>
       {% endif %}
     </div>
+    {% endif %}
     {% if role=='ADMIN' %}<p class="reason"><strong>Decision reason</strong> · {{ a.reason }}</p>{% endif %}
   </article>
 {% else %}{{ empty('No actions are visible in this version.') }}{% endfor %}

@@ -41,7 +41,11 @@ Jinja templates were rendered with strict undefined checks in 20 page/role combi
 
 ## Approved next implementation scope — 25 December 2026
 
-The project owners approved complete previous and resulting assignment, work arrangement, schedule and deadline values in the existing execution audit record, committed atomically with successful execution. They reaffirmed the existing derived `UNKNOWN` contract. They approved persistent SQLite-backed in-app notifications and a 60-second scheduler using Asia/Hebron business time and UTC persistence, with eligible restart recovery and idempotent processing. They approved own-team-only impact visibility for Team Leaders viewing cross-team plans. These backend requirements have now been implemented and tested; the existing frontend approved-change history remains unchanged, and a notification center UI has not been implemented.
+The project owners approved complete previous and resulting assignment, work arrangement, schedule and deadline values in the existing execution audit record, committed atomically with successful execution. They reaffirmed the existing derived `UNKNOWN` contract. They approved persistent SQLite-backed in-app notifications and a 60-second scheduler using Asia/Hebron business time and UTC persistence, with eligible restart recovery and idempotent processing. They approved own-team-only impact visibility for Team Leaders viewing cross-team plans. The header counts recipient-scoped UNREAD rows. Opening the dialog refreshes the list. Individual read requests submit the session form token and update the display after a confirmed READ response. Creation times use the browser locale.
+
+Executed plans match audit entries by plan ID, version and task ID. Employee history shows only snapshot sides assigned to the employee. Team Leaders see only visible actions and snapshot sides assigned to current team members. Missing or restricted details are marked unavailable.
+
+The integration suite passed 45 cases on Windows. Run the separate browser check with Playwright and installed Chrome using `python -m pytest tests/browser_inbox.py`. It passed at 360, 768 and 1440 px with a local temporary database and simulated GET and POST failures.
 
 ## Before submission
 
