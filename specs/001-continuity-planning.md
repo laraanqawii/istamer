@@ -38,6 +38,7 @@
 
 | ID | Given | When | Then |
 |---|---|---|---|
+| [AC3](../docs/requirements/001-continuity-planning.md#ac3--confirmed-impact) | An employee confirms UNAVAILABLE during required work | Impact analysis runs | Classify the task AFFECTED; see linked authoritative criterion. |
 | [AC10](../docs/requirements/001-continuity-planning.md#ac10--remote-work-first) | An eligible AVAILABLE employee cannot reach work | All remote requirements are met | Propose remote work with that employee before reassignment. |
 | [AC26](../docs/requirements/001-continuity-planning.md#ac26--partial-plan) | Only some relevant tasks have solutions | Planning ends | Create a partial PENDING_APPROVAL plan, show M10 and list unresolved tasks with reasons. |
 | [AC27](../docs/requirements/001-continuity-planning.md#ac27--no-valid-actions) | Relevant tasks have no valid actions | Planning ends | Create a unique REVIEW_REQUIRED plan, list tasks and reasons, alert the administrator and block approval and execution. |

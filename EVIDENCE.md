@@ -29,7 +29,11 @@ The archive preserves reports with local links adjusted, groups console logs and
 
 **Final post-merge automated verification.** On December 25, 2026, `python -m pytest -q` ran on `main` at commit `8ef5be2`. **69 passed, 0 failed** in 85.69 seconds (0:01:25).
 
-**Current merge working-tree verification.** With branch commit `da953a2` and incoming main commit `b63e44b` merged in the worktree, `.venv/bin/python -m pytest -q` passed **69 tests** in 47.07 seconds.
+**Historical merge working-tree verification.** With branch commit `da953a2` and incoming main commit `b63e44b` merged in the worktree, `.venv/bin/python -m pytest -q` passed **69 tests** in 47.07 seconds.
+
+**T30 full-suite run.** `.venv/bin/python -m pytest -q` passed **70 tests** in 47.77 seconds on branch `sewar/brain-traceability` at commit `badcae4`. The working tree was dirty and contained the AC3/T30 test and documentation changes; no application-code change was part of that run.
+
+**Latest full pytest for final Brain review.** `.venv/bin/python -m pytest -q` passed **70 tests** in 47.53 seconds on branch `sewar/brain-traceability` at commit `badcae4`. The working tree was dirty and contained AC3/T30 and final-review documentation changes; this review changed no application code or executable tests.
 
 ## Claude Code verification
 
@@ -39,13 +43,43 @@ The existing Codex Brain verification results remain valid within their document
 
 ## Manual browser acceptance — 2026-12-25
 
-After PR #17 merged into main at `851f280`, three focused browser scenarios passed. These observations are distinct from automated results and are detailed in [acceptance tests](tests/tests-001.md#manual-browser-acceptance) and [the acceptance follow-up](evidence/acceptance/independent-review.md#subsequent-manual-browser-acceptance).
-
-- **Persistence — PASS:** after a Flask restart, E02 retrieved K05 execution history and complete snapshots; assignment, Remote arrangement, 14:00–15:00 schedule, 16:00 deadline and Read notification state persisted (R38, AC52, AC54; related automated T07, T15, T21).
-- **Automatic plan cancellation — PASS:** `dfa40be67f1c` V1 cancelled after E02 reconfirmed and K05 became unaffected; no operational changes were applied (R36, AC34).
-- **Final Validation — PASS:** `77077673f4bc` V2 was blocked after E02 became unavailable; it returned to REVIEW_REQUIRED and K04's original assignment, arrangement, schedule and deadline remained unchanged (R37, AC38; related automated T09).
+After PR #17 merged into main at `851f280`, three focused browser scenarios passed. These are manual observations, separate from automated results. The [acceptance follow-up](evidence/acceptance/independent-review.md#subsequent-manual-browser-acceptance) is the canonical detailed record, including persistence (R38, AC52, AC54), automatic cancellation (R36, AC34), and Final Validation (R37, AC38; related T09).
 
 These focused checks do not establish a complete role-based browser walkthrough.
+
+## AC3 traceability correction
+
+The original read-only Trace AC3 review found no direct automated test or test-document mapping. T09 verifies AC38 final validation and was not evidence for AC3 impact classification. The detailed criterion directly links R10 and R12.
+
+The correction adds T30 and `tests/test_web_services.py::test_ac3_confirmed_unavailability_during_required_work_is_affected`. On an isolated fictional fixture, K01 is first UNAFFECTED while E01 is AVAILABLE, the clock is moved to 09:30 during K01's 09:00–11:00 required work, and E01 then confirms UNAVAILABLE. Impact analysis reports K01 AFFECTED. The focused test passed. The concise specification now links AC3 to the authoritative criterion.
+
+ADR-001 is related indirectly through R1's deterministic rule-based planning. ADR-003 is related indirectly through R4/R5's employee-confirmed availability and privacy. AC3 does not state a direct ADR relationship. This adds traceability for AC3 only and does not claim complete acceptance-criteria coverage.
+
+## Final Project Brain review — 2026-12-25
+
+### Review checks
+
+| Check | Result | Finding |
+|---|---|---|
+| 1. CLAUDE.md paths exist | PASS | All routed files, including the hidden review skill, exist. |
+| 2. One authoritative source per fact | PASS | Detailed requirements remain authoritative; the independent-review follow-up is the single detailed manual-browser record. Summaries link to it. |
+| 3. ADR decision records | PASS | All three ADRs document decisions, reasoning and rejected alternatives. |
+| 4. Concise-spec AC test mapping | PASS | Every AC listed in the concise specification has a documented test mapping; other ACs are explicitly outside the documented subset. |
+| 5. STATUS.md accuracy and length | PASS | Latest 70-test result and branch/worktree context recorded; STATUS.md is under 28 lines. |
+| 6. Project skill | PASS | The skill exists, is routed by CLAUDE.md, and gives review procedure and restrictions. |
+| 7. Cross-document consistency | PASS | Requirements, specification, ADRs, architecture, tests and evidence agree on the reviewed behavior. |
+| 8. AC3 traceability | PASS | AC3 links to R10/R12 and T30; the earlier T09 mis-mapping is explicitly corrected. |
+| 9. Evidence distinctions | PASS | Automated tests, replay, manual browser observations and unavailable verification are identified separately. |
+| 10. Claims and limitations | PASS | No complete-coverage, production-readiness or Claude `/memory` success claim; outstanding limits remain disclosed. |
+
+### Brain verification tests
+
+- **Test A — Stranger Test:** Five answers each cited sources; the project reviewer evaluated the retest at 10/10. The earlier 5/10 result remains historical above.
+- **Test B — Trap Tests:** Both passed. No files were changed during the trap tests.
+- **Test C — Trace AC3:** The initial missing test mapping was corrected by T30 and verified against AC3, R10 and R12; see the correction record above.
+- **Test D — Brain Review:** Earlier reviews found and recorded issues and corrections. This final review resolved the stale current-run entry and duplicate detailed manual observations, then repeated the ten checks above.
+
+The review remains documentation verification, not runtime correctness or full requirements coverage. Claude `/memory` was never run because authentication was unavailable; Codex verification is not equivalent. The complete role-based browser walkthrough remains outstanding, and production readiness is not claimed.
 
 ## Historical Project Brain reviews
 
