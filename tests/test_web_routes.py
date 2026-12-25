@@ -85,3 +85,16 @@ def test_sqlite_state_survives_application_restart(tmp_path):
     assert state['employees']['E01'].availability=='UNAVAILABLE'
     assert state['statuses']['E01']=='UNAVAILABLE'
     assert state['now']==500
+
+def test_notifications_are_recipient_scoped_and_readable(app):
+    svc=app.extensions['istamer_service']
+    svc.notifications.create('A01','TEST','Admin notice','Offline safe',key='test:admin')
+    admin=app.test_client(); csrf=login(admin,'A01')
+    response=admin.get('/notifications')
+    assert response.status_code==200 and response.json[0]['id']=='test:admin'
+    response=admin.post('/notifications/test:admin/read',data={'_csrf':csrf})
+    assert response.status_code==200 and response.json['state']=='READ'
+
+    employee=app.test_client(); csrf=login(employee,'E01')
+    assert employee.get('/notifications').json==[]
+    assert employee.post('/notifications/test:admin/read',data={'_csrf':csrf}).status_code==404

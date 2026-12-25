@@ -5,7 +5,7 @@ from pathlib import Path
 import secrets
 import hmac
 import os
-from flask import Flask, render_template, request, session, redirect, url_for, flash, abort, g
+from flask import Flask, render_template, request, session, redirect, url_for, flash, abort, g, jsonify
 from ..infrastructure.database import Database
 from ..infrastructure.seed import seed
 from ..application.web_services import WebServices, number, text
@@ -211,6 +211,16 @@ def create_app(database_path=None,testing=False):
     @app.get('/changes')
     def changes():
         roles('EMPLOYEE'); return page('changes.html','Approved changes')
+
+    @app.get('/notifications')
+    def notifications():
+        return jsonify(svc.notifications_for(g.actor))
+
+    @app.post('/notifications/<notification_id>/read')
+    def notification_read(notification_id):
+        try:
+            return jsonify(svc.mark_notification_read(g.actor,notification_id))
+        except PermissionError: abort(404)
 
     @app.get('/settings')
     def settings():

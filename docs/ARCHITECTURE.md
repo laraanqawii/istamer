@@ -6,13 +6,13 @@
 
 Istamer analyzes operational disruptions and proposes alternative work arrangements. Authorized administrators review proposals. Operational changes require explicit approval, final revalidation, and successful execution.
 
-The selected web migration uses Python, Flask, Jinja-rendered HTML, local CSS and vanilla JavaScript, SQLite, internal accounts with role-based authorization, and Pytest. Streamlit remains a local fallback. A separate lightweight Python scheduler remains planned, not implemented. SQLite-backed in-app notifications are a proposed V1 approach pending confirmation of OD10. Multi-tenant hosting and external scheduling services are out of scope.
+The selected web migration uses Python, Flask, Jinja-rendered HTML, local CSS and vanilla JavaScript, SQLite, internal accounts with role-based authorization, and Pytest. Streamlit remains a local fallback. The lightweight scheduler and persistent SQLite-backed in-app notifications described below are implemented for the MVP. Email, SMS, third-party notification services, multi-tenant hosting, and external scheduling services are out of scope.
 
 The approved product definition, accepted ADRs, feature specification, and detailed requirements are authoritative for business behavior. This document defines component boundaries and proposed implementation structure; it does not replace or extend those rules.
 
 ## 2. Project structure
 
-Project Brain documents and implemented source files are marked **Existing**. Existence does not mean full requirement coverage. `tests/tests-001.md` is the acceptance-test specification. The prototype automated tests cover a subset; the scheduler and delivery mechanisms remain proposed.
+Project Brain documents and source files are marked **Existing**. Existence does not mean full requirement coverage. `tests/tests-001.md` is the acceptance-test specification. Automated tests cover a subset of the approved requirements; the scheduler and notification delivery have focused tests in `tests/test_phase2.py` and route coverage in `tests/test_web_routes.py`.
 
 ```text
 istamer/
@@ -44,7 +44,7 @@ istamer/
 │       │   ├── database.py                # Existing
 │       │   ├── repositories.py            # Existing
 │       │   ├── authentication.py          # Existing
-│       │   └── notifications.py           # Proposed
+│       │   └── notifications.py           # SQLite-backed in-app notifications and retry processing
 │       ├── ui/                            # Existing: Streamlit pages and views
 │       │   ├── pages/                     # Proposed
 │       │   └── presentation.py            # Existing
@@ -52,7 +52,7 @@ istamer/
 │       │   ├── __init__.py
 │       │   ├── templates/
 │       │   └── static/
-│       └── scheduler.py                   # Proposed: scheduler process entry point
+│       └── scheduler.py                   # Separate 60-second scheduler process; not started by Flask
 ├── tests/                                 # Existing
 │   ├── tests-001.md                      # Existing: documented acceptance tests
 │   └── test_*.py                         # Existing: automated Pytest files
@@ -82,8 +82,8 @@ istamer/
 | **Application layer** | Use-case orchestration and authorization checks for each operation. |
 | **Domain layer** | Deterministic impact analysis, planning rules, eligibility, explanations, and validation, independent of UI and storage. |
 | **Persistence** | SQLite repositories, transactions, and data-integrity enforcement. |
-| **Scheduler** | Finds due time-based work and invokes application services. Contains no duplicate business logic. |
-| **Notification service** | Handles notification work after relevant events. SQLite-backed in-app notifications are a proposed V1 approach pending OD10. Execution notices are processed only after the operational transaction commits. |
+| **Scheduler** | A lightweight background process finds due time-based work and invokes application services. Contains no duplicate business logic. |
+| **Notification service** | Persists and presents in-app notices in SQLite. Handles notification work after relevant events. Execution notices are created only after the operational transaction commits. No external delivery service is used. |
 | **Pytest suite** | Tests domain behavior, service authorization, persistence, rollback, scheduler recovery, and integration boundaries. |
 
 The UI may hide controls based on roles, but authorization must also be enforced in application services.
@@ -136,10 +136,10 @@ This is a logical model, not a final schema. Exact fields, time units, calendars
 | **PlanDecision** | Authorized approval/rejection tied to a specific version, including required decision history. |
 | **DeadlineHistory** | Original and executed deadline-extension history for validation and metrics. |
 | **AuditEvent** | Privacy-minimized sensitive access, modification, deletion, decision, and execution history. |
-| **Notification / NotificationOutbox** | Proposed SQLite-backed in-app notification and outbox structures, pending OD10 confirmation of delivery channels and recovery behavior. |
+| **Notification and delivery state** | Notifications are persistent JSON rows in SQLite with recipient, unread/read state, UTC creation time, and idempotency key. Confirmation requests and execution delivery state are separate persisted rows/fields. Notices and execution audit history are retained throughout the MVP; transient processing failures are retried in later scheduler cycles. |
 | **MetricHistory** | Historical values needed to report measures without rewriting prior outcomes. |
 
-Use foreign keys and uniqueness constraints for data integrity. Active plan membership and execution consistency must also be checked in application services and protected by transactions.
+SQLite primary keys and transaction-protected service checks preserve record uniqueness and execution consistency. The current generic `id, data` tables do not declare foreign keys; relationship checks remain in application services.
 
 ## 6. Data flow and plan lifecycle
 
@@ -150,24 +150,24 @@ Use foreign keys and uniqueness constraints for data integrity. Active plan memb
 3. Approved operational events and time-based events invoke impact analysis and, where required by the requirements, plan generation. An authorized administrator can also request analysis or planning.
 4. Domain services evaluate impact and deterministic planning rules against current persisted information. They produce proposals, explanations, and unresolved-task reasons.
 5. The application stores the plan and version. The UI presents it for review. Planning itself does not change operational assignments or schedules.
-6. Overlapping-plan consolidation, partial-plan behavior, manual review, cancellation, versioning, rejection, and execution failure follow the authoritative requirements R30–R39 and AC26–AC35, AC39–AC41, AC50–AC51.
+6. Overlapping-plan consolidation, partial-plan behavior, manual review, cancellation, versioning, rejection, and execution failure follow the authoritative requirements R30–R39 and AC26–AC35, AC39–AC41, AC50–AC55.
 7. An authorized administrator explicitly approves the whole plan version for immediate execution. The application revalidates that version against the latest available information.
-8. If final validation fails, block all operational changes, invalidate approval, and set the plan to `REVIEW_REQUIRED` as required by R37. If validation succeeds, commit all approved operational changes, execution status, and required audit records in one SQLite transaction. On a technical execution failure, roll back operational changes; after rollback, a separate safe persistence transaction records `EXECUTION_FAILED`, invalidates approval for execution, and records the privacy-safe failure audit information required by R39. The application must not claim the failure was recorded if that follow-up persistence also fails; it must surface the persistence problem for recovery.
-9. If execution committed successfully, notification processing begins. A notification failure never undoes execution or causes the plan to execute again.
+8. If final validation fails, block all operational changes, invalidate approval, and set the plan to `REVIEW_REQUIRED` as required by R37. If validation succeeds, commit all approved operational changes, execution status, and required audit records in one SQLite transaction. Each execution audit entry includes the complete prior and resulting assignment, work arrangement, schedule, and deadline for its action, as required by R38. On a technical execution failure, roll back operational changes and successful-execution snapshots; after rollback, a separate safe persistence transaction records `EXECUTION_FAILED`, invalidates approval for execution, and records the privacy-safe failure audit information required by R39. The application must not claim the failure was recorded if that follow-up persistence also fails; it must surface the persistence problem for recovery.
+9. If execution committed successfully, persistent in-app notification processing begins. A notification failure never undoes execution or causes the plan to execute again. The existing execution audit event remains durable pending work; later scheduler cycles retry using deterministic notification IDs.
 
-### Existing notification approach
+### Approved notification approach
 
-SQLite-backed in-app notifications, potentially using an outbox, are a proposed V1 approach pending confirmation of OD10. The delivery channel and notification recovery details, including whether and how an outbox is used, remain unresolved under OD10.
+Use persistent SQLite-backed in-app notifications for confirmation requests, reminders, employee change confirmations, and administrator notices. A notice is available when successfully persisted for its recipient. Persist notices for administrators even while they are offline. Support unread and read states and retain notices and execution audit records throughout the MVP without automatic deletion. Do not add external email, SMS, or third-party notification services. Use the existing execution audit event as durable pending work for post-commit employee notices; retry transient notification processing failures in later scheduler cycles with deterministic identifiers and idempotent inserts. Do not repeat plan execution.
 
-Any confirmed approach must follow R47: employee change notifications follow successful whole-plan commitment; later notification failure leaves the plan executed and must never trigger repeated plan execution. Notification failure must be reported according to R47, including M35 where applicable. Administrator notification delivery and handling when no authorized administrator is working also remain unresolved under OD10.
+R47 governs execution notices: create them only after successful whole-plan commitment; later notification failure leaves the plan executed and must never trigger repeated plan execution. Persist the M35 failure notice for administrators. R8's exactly-one reminder per expired request and R7's shift boundaries also apply. A persisted notice is available to its intended recipient; failed processing is retried on a later scheduler cycle. The current implementation retries processing exceptions without a cutoff; classifying permanent failures and deciding whether retry should stop remain open under OD10. Offline administrator notices remain available on sign-in. The backend exposes recipient-scoped notification retrieval at `GET /notifications` and read-state updates at `POST /notifications/<id>/read`; existing employee approved-change history remains compatible.
 
 ## 7. SQLite and scheduler
 
-The app and scheduler use the same persistent SQLite database on the hosted instance, through repository implementations. The scheduler calls application services for confirmation expiry, timeout reminders, shift-end cancellation, and next-shift reassessment. It does not independently implement those rules.
+The app and one lightweight background scheduler use the same persistent SQLite database on the hosted instance, through repository implementations. Check due work every 60 seconds. Use `Asia/Hebron` for business dates and shift calculations and UTC for persisted timestamps. The scheduler calls application services for confirmation expiry, timeout reminders, shift-end cancellation, and next-shift reassessment. It does not independently implement those rules and never executes plans.
 
-Persist scheduler processing state so restarts can resume due time-based work without sending duplicate confirmation reminders. Notification recovery details remain unresolved under OD10. Use transaction boundaries, uniqueness constraints, and current-state rechecks to prevent conflicting plan execution and concurrent overload, as required by R32–R39 and R46–R47.
+Persist confirmation requests, notifications, and the minimum scheduler processing state needed to resume eligible overdue work after restart while respecting shift expiration and cancellation. Enforce R8's one-reminder-per-expired-request rule with persistent identifiers, SQLite uniqueness constraints, and idempotent operations. Use transaction boundaries and current-state rechecks to prevent conflicting plan execution and concurrent overload, as required by R32–R39 and R46–R47. Prevent unintended scheduler startup during automated tests. The scheduler must not execute plans.
 
-The exact transaction mode, lock handling, busy timeout, scheduler cadence, timezone treatment, backup process, and deployment process manager need implementation detail. Avoid running multiple scheduler instances against the same database unless coordination is designed and tested.
+Run one scheduler process for the MVP with `PYTHONPATH=src python -m istamer.scheduler` from the repository root; `--once` runs one deterministic cycle and `--database` selects an isolated database. Flask app creation and tests do not start it. Database primary keys and idempotency protect against duplicate work if a cycle is repeated or an unintended second process runs. The exact transaction mode, lock handling, busy timeout, backup process, and deployment process manager need implementation detail.
 
 ## 8. Adding a feature
 
@@ -199,8 +199,11 @@ When implemented, run the scheduler as a separate process from the web server, c
 | Rule-based, deterministic, explainable planning | [ADR-001](decisions/ADR-001-rule-based-system.md); R1, R10–R31 |
 | Approval, version-specific approval, revalidation, execution and recovery | [ADR-002](decisions/ADR-002-human-approval.md); R33–R39 |
 | Privacy, confirmed availability, secure authentication, least privilege, audit and retention | [ADR-003](decisions/ADR-003-employee-privacy.md); R4–R9, R42–R44 |
+| Execution snapshots and post-commit in-app notifications | R38–R39, R44, R47; AC37, AC39, AC49, AC52, AC54 |
+| Team Leader scope, including cross-team plan impact | R43; AC53 |
+| Scheduler timing, timezone, restart recovery, and duplicate prevention | R6–R8; AC55 |
 | Concise approved feature scope | [Continuity planning specification](../specs/001-continuity-planning.md) |
-| Detailed behavior and acceptance criteria | [Continuity planning requirements](requirements/001-continuity-planning.md); R1–R47 and AC1–AC51 |
+| Detailed behavior and acceptance criteria | [Continuity planning requirements](requirements/001-continuity-planning.md); R1–R47 and AC1–AC55 |
 
 The references match the requirement IDs and files in the repository. Relative document paths are resolved from `docs/ARCHITECTURE.md`.
 
@@ -208,12 +211,11 @@ The references match the requirement IDs and files in the repository. Relative d
 
 The following details remain unresolved and are not decided here:
 
-- Requirements OD1–OD7 and OD9–OD12, including representation and time conventions, disruption verification, plan consolidation ID selection, qualification verification, metric periods, and retention/permissions/security specifics. Under OD10, notification delivery channels, notification recovery details, and handling when no authorized administrator is working remain unresolved.
+- Requirements OD1–OD7, OD9, OD11, remaining OD10 delivery-failure policy, and remaining OD12 details, including representation and time conventions, disruption verification, plan consolidation ID selection, qualification verification, metric periods, cross-team proposal requests, other detailed permissions/security controls, and post-MVP retention. OD10 channel/read/recovery basics and OD13 are resolved for the MVP in the requirements.
 - First administrator bootstrap, account creation authority/workflow, password reset recovery, session lifetime, and choice of password-hashing library.
-- Notification display/read behavior remains an implementation detail. Any SQLite-backed in-app notification approach is proposed for V1 pending confirmation of OD10.
-- Scheduler cadence, timezone handling, and process coordination.
+- Cross-team proposal requests, detailed permissions/security controls, and post-MVP retention remain open under OD12.
 - SQLite transaction configuration and durable database backup/recovery.
-- Final service contract data shapes and integration details between the frontend and backend.
+- Final service contract data shapes and integration details between the frontend and backend. Administrator-only plan mutations and own-team-only cross-team plan impact remain required by R43.
 
 ## 12. Local web migration implementation
 

@@ -7,6 +7,7 @@ from ..domain.validation import validate,projected
 from ..domain.impact import impact
 from ..infrastructure.repositories import put,all_rows
 from ..infrastructure.authentication import verify_password
+from ..infrastructure.notifications import NotificationService
 
 ACTIVE={'PENDING_APPROVAL','REVIEW_REQUIRED','EXECUTION_FAILED'}
 def audit(c,event,actor,now,**details):
@@ -17,8 +18,13 @@ def plan_obj(raw):
     return Plan(**{**raw,'actions':[Action(**a) for a in raw['actions']]})
 def save_plan(c,p):
     put(c,'plans',p.id,p); put(c,'versions',f'{p.id}:{p.version}',p)
+def notify_admins(c,notifications,kind,title,body,key,payload=None):
+    for account_id,account in all_rows(c,'accounts').items():
+        if account.get('role')=='ADMIN':
+            notifications.persist_in_transaction(c,f'{key}:{account_id}',account_id,kind,title,body,payload)
 class Services:
-    def __init__(self,db): self.db=db
+    def __init__(self,db,notifications=None):
+        self.db=db; self.notifications=notifications or NotificationService(db)
     def effective_now(self,c,now): return now
     def login(self,username,password):
         with self.db.transaction() as c:
@@ -60,7 +66,10 @@ class Services:
             scope={a.task_id for a in acts}|set(unresolved)
             for p in all_rows(c,'plans').values():
                 if p['status'] in ACTIVE and scope & ({a['task_id'] for a in p['actions']}|set(p['unresolved'])): raise ValueError('Overlapping active plan: review the existing plan. Do not create duplicate active membership.')
-            p=Plan(uuid4().hex[:12],1,acts,unresolved,'PENDING_APPROVAL' if acts else 'REVIEW_REQUIRED'); save_plan(c,p); audit(c,'PLAN_GENERATED',user,now,plan_id=p.id,version=p.version); return p
+            p=Plan(uuid4().hex[:12],1,acts,unresolved,'PENDING_APPROVAL' if acts else 'REVIEW_REQUIRED'); save_plan(c,p); audit(c,'PLAN_GENERATED',user,now,plan_id=p.id,version=p.version)
+            message='Continuity plan '+p.id+' is ready for review and approval.' if acts else 'No safe and valid operational actions could be proposed. Manual review is required.'
+            notify_admins(c,self.notifications,'PLAN_REVIEW','Continuity plan requires review',message,f'plan-review:{p.id}:{p.version}',{'plan_id':p.id,'version':p.version})
+            return p
     def modify(self,user,pid,version,actions,now=485):
         with self.db.transaction() as c:
             now=self.effective_now(c,now)
@@ -81,6 +90,7 @@ class Services:
             p.status='REJECTED'; put(c,'plans',pid,p); audit(c,'REJECTED',user,now,plan_id=pid,version=version,reason=reason); return p
     def approve_and_execute(self,user,pid,version,now=485,*,_test_fail_after=None):
         attempted=False
+        committed=False
         try:
             with self.db.transaction() as c:
                 now=self.effective_now(c,now)
@@ -109,14 +119,23 @@ class Services:
                         history.append(dict(old_deadline=before.deadline,new_deadline=after.deadline,reason=a.reason,plan_id=pid,version=version,actor=user,minute=now))
                     after=replace(after,original_deadline=original,extension_history=history,affected_critical=before.affected_critical or before.critical)
                     put(c,'tasks',a.task_id,after)
-                    changes.append(dict(task_id=a.task_id,previous_employee=before.employee_id,employee_id=after.employee_id,arrangement=after.arrangement,start=after.start,end=after.end,deadline=after.deadline))
+                    before_state=dict(employee_id=before.employee_id,arrangement=before.arrangement,start=before.start,end=before.end,deadline=before.deadline)
+                    after_state=dict(employee_id=after.employee_id,arrangement=after.arrangement,start=after.start,end=after.end,deadline=after.deadline)
+                    changes.append(dict(task_id=a.task_id,previous_employee=before.employee_id,employee_id=after.employee_id,arrangement=after.arrangement,start=after.start,end=after.end,deadline=after.deadline,before=before_state,after=after_state))
                     if _test_fail_after==i: raise RuntimeError('Injected test write failure')
-                p.status='EXECUTED'; p.errors=[]; put(c,'plans',pid,p); audit(c,'EXECUTED',user,now,plan_id=pid,version=version,approval_minute=now,execution_minute=now,notification='NOT DELIVERED: OD10 unresolved',changes=changes)
-                return p
+                p.status='EXECUTED'; p.errors=[]; put(c,'plans',pid,p); audit(c,'EXECUTED',user,now,plan_id=pid,version=version,approval_minute=now,execution_minute=now,notifications_state='PENDING',changes=changes)
+            committed=True
         except (RuntimeError, __import__('sqlite3').Error):
             if not attempted: raise
             with self.db.transaction() as c:
                 p=plan_obj(all_rows(c,'plans')[pid]);
                 if p.version==version and p.status!='EXECUTED':
                     audit(c,'APPROVAL_ATTEMPT_ROLLED_BACK',user,now,plan_id=pid,version=version); p.status='EXECUTION_FAILED'; p.errors=['Execution failed. All operational changes were rolled back. Review and approve the plan again before retrying.']; put(c,'plans',pid,p); audit(c,'EXECUTION_FAILED',user,now,plan_id=pid,version=version,approval_invalidated=True)
+                    notify_admins(c,self.notifications,'EXECUTION_FAILURE','Continuity plan execution failed',p.errors[0],f'execution-failure:{pid}:{version}',{'plan_id':pid,'version':version})
                 return p
+        if committed:
+            # This is a separate post-commit transaction. Notification errors
+            # leave the committed plan intact and its audit event retryable.
+            try: self.notifications.process_pending_execution_notifications()
+            except Exception: pass
+        return p
