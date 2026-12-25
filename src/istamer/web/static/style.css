@@ -163,3 +163,14 @@ select,input,.btn{max-width:100%}
 @media(max-width:640px){
   .overview-hero{width:min(100%,168px);align-self:center}
 }
+
+#bell{display:flex;align-items:center;gap:4px;min-height:40px;border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--primary);padding:0 10px;cursor:pointer}
+#bell:hover,#inbox .unread{background:var(--pale)}
+#inbox{width:min(460px,94vw);max-height:85dvh;padding:18px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);overflow-wrap:anywhere;text-align:left}
+#inbox::backdrop{background:rgb(20 40 36 / 40%)}
+#inbox article{padding:14px;border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+#inbox time{display:inline-block;margin-left:10px;color:var(--muted)}
+#inbox h3{margin:10px 0 0}
+#inbox .record-list{padding:0}
+#inbox [aria-busy]{pointer-events:none}
+#bell:focus-visible,#inbox :focus-visible{outline:3px solid var(--primary);outline-offset:2px}

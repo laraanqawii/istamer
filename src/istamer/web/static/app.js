@@ -154,3 +154,90 @@ if (editor) {
   });
   reviewEdits();
 }
+
+const inbox = document.querySelector('#inbox');
+if (inbox) {
+  const bell = document.querySelector('#bell');
+  const list = inbox.querySelector('.record-list');
+  const status = inbox.querySelector('[role=status]');
+  const retry = inbox.querySelector(':scope > button');
+  let rows = [];
+  let busy = false;
+
+  function element(tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  }
+
+  async function request(url, options) {
+    const response = await fetch(url, {redirect: 'error', ...options});
+    if (!response.ok) throw new Error();
+    return response.json();
+  }
+
+  function render() {
+    const count = rows.filter(row => row.state === 'UNREAD').length;
+    bell.querySelector('strong').textContent = count;
+    bell.setAttribute('aria-label', 'Notifications, ' + count + ' unread');
+    status.textContent = rows.length ? count + ' unread' : 'No notifications yet.';
+    list.replaceChildren();
+    rows.forEach((row, index) => {
+      const article = document.createElement('article');
+      const unread = row.state === 'UNREAD';
+      article.className = unread ? 'unread' : '';
+      article.tabIndex = -1;
+      const time = element('time', new Date(row.created_at_utc).toLocaleString());
+      time.dateTime = row.created_at_utc;
+      article.append(element('strong', unread ? 'Unread' : 'Read'), time,
+        element('h3', row.title), element('p', row.body));
+      if (unread) {
+        const button = element('button', 'Mark as read');
+        button.className = 'btn secondary';
+        button.addEventListener('click', () => refresh(index));
+        article.append(button);
+      }
+      list.append(article);
+    });
+  }
+
+  async function refresh(index) {
+    if (busy) return;
+    busy = true;
+    retry.hidden = true;
+    const row = rows[index];
+    if (!row) list.replaceChildren();
+    status.textContent = row ? 'Updating...' : 'Loading notifications...';
+    list.setAttribute('aria-busy', 'true');
+    try {
+      if (row) {
+        const url = inbox.dataset.read.replace('ROW_ID', encodeURIComponent(row.id));
+        const updated = await request(url, {
+          method: 'POST',
+          body: new URLSearchParams({_csrf: document.querySelector('.top-right input[name="_csrf"]').value})
+        });
+        if (updated.id !== row.id || updated.recipient !== inbox.dataset.actor || updated.state !== 'READ') throw new Error();
+        rows[index] = updated;
+      } else {
+        const data = await request(inbox.dataset.url);
+        if (!Array.isArray(data) || !data.every(item => item.recipient === inbox.dataset.actor &&
+            ['READ', 'UNREAD'].includes(item.state))) throw new Error();
+        rows = data;
+      }
+      render();
+      if (row && inbox.open) list.children[index].focus();
+    } catch {
+      status.textContent = row ? 'Could not mark as read. Try again.' : 'Could not load notifications. Retry or reload the page.';
+      retry.hidden = !!row;
+    } finally {
+      list.removeAttribute('aria-busy');
+      busy = false;
+    }
+  }
+
+  bell.addEventListener('click', () => {
+    inbox.showModal();
+    refresh();
+  });
+  retry.addEventListener('click', () => refresh());
+}

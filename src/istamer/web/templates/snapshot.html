@@ -1,0 +1,14 @@
+<div class="action-facts">
+{% for side,label in [('before','Before execution'),('after','After execution')] %}
+  {% set state=change.get(side) or {} %}
+  <div><strong>{{ label }}</strong>
+    {% if state.employee_id %}<b>Assignment &middot; {{ state.employee_id }}</b>{% endif %}
+    {% if state.arrangement %}<div>Arrangement &middot; {{ state.arrangement|pretty }}</div>{% endif %}
+    {% if state.start is number and state.end is number %}<div>Schedule &middot; {{ state.start|time }}&ndash;{{ state.end|time }}</div>{% endif %}
+    {% if state.deadline is number %}<div>Deadline &middot; {{ state.deadline|time }}</div>{% endif %}
+    {% if not state.employee_id or not state.arrangement or state.start is not number or state.end is not number or state.deadline is not number %}
+      <p>Some historical details are unavailable.</p>
+    {% endif %}
+  </div>
+{% endfor %}
+</div>

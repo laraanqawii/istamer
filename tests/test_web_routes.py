@@ -99,3 +99,61 @@ def test_notifications_are_recipient_scoped_and_readable(app):
     employee=app.test_client(); csrf=login(employee,'E01')
     assert employee.get('/notifications').json==[]
     assert employee.post('/notifications/test:admin/read',data={'_csrf':csrf}).status_code==404
+
+@pytest.mark.parametrize('actor', ['A01','L01','E01'])
+def test_inbox_header_and_access(app, actor):
+    svc=app.extensions['istamer_service']
+    client=app.test_client()
+    assert b'id="bell"' not in client.get('/login').data
+    assert client.get('/notifications').status_code==302
+    csrf=login(client,actor)
+    assert b'Notifications, 0 unread' in client.get('/').data
+    for recipient in ('A01','L01','E01'):
+        svc.notifications.create(recipient,'TEST','Private '+recipient,'Body',key=recipient)
+    assert [n['id'] for n in client.get('/notifications').json]==[actor]
+    assert b'Notifications, 1 unread' in client.get('/').data
+    other='A01' if actor!='A01' else 'E01'
+    assert client.post(f'/notifications/{other}/read',data={'_csrf':csrf}).status_code==404
+    path=f'/notifications/{actor}/read'
+    assert client.post(path).status_code==400
+    assert client.post(path,data={'_csrf':csrf}).json['state']=='READ'
+    assert b'Notifications, 0 unread' in client.get('/').data
+
+
+def test_scoped_execution_history(app):
+    from istamer.infrastructure.repositories import all_rows, put
+    svc=app.extensions['istamer_service']
+    admin=app.test_client()
+    login(admin)
+    plan=svc.generate_current('A01',['K03'])
+    path=f'/plans/{plan.id}'
+    proposal=admin.get(path).data
+    assert b'Proposed changes' in proposal and b'Before execution' not in proposal
+    svc.approve_and_execute('A01',plan.id,plan.version,svc.now())
+    with svc.db.transaction() as c:
+        key,event=next((k,v) for k,v in all_rows(c,'audit').items() if v['event']=='EXECUTED')
+        change=event['changes'][0]
+        change['before']['deadline']=613
+        change['after']['deadline']=677
+        put(c,'audit',key,event)
+        former=all_rows(c,'employees')['E05']
+        former['team']='Finance'
+        put(c,'employees','E05',former)
+    page=admin.get(path).data
+    assert all(x in page for x in (b'Before execution',b'After execution',b'10:13',b'11:17'))
+    for actor in ('L01',change['employee_id'],'E05'):
+        client=app.test_client()
+        login(client,actor)
+        page=client.get(path if actor=='L01' else '/changes').data
+        assert b'Before execution' in page
+        if actor=='E05':
+            assert b'10:13' in page and b'11:17' not in page and change['employee_id'].encode() not in page
+        else:
+            assert b'11:17' in page and b'10:13' not in page and b'E05' not in page
+    with svc.db.transaction() as c:
+        del change['before']
+        del change['after']['deadline']
+        put(c,'audit',key,event)
+    page=admin.get(path).data
+    assert page.count(b'historical details are unavailable')==2
+    assert b'11:17' not in page
