@@ -1,5 +1,5 @@
 from .models import Action
-from .impact import impact
+from .impact import confirmation_end, impact
 from .validation import validate, projected
 
 
@@ -15,7 +15,7 @@ def generate(tasks, employees, settings, now, selected=None):
         state=projected(tasks,actions)
         def rank(e,completion):
             own=[x for x in state.values() if x.active and x.employee_id==e.id and x.id!=t.id]
-            remaining=min(e.shift_end,(e.confirmed_at or 0)+settings.validity_minutes)-now-sum(max(0,x.end-max(now,x.start)) for x in own)
+            remaining=confirmation_end(e, settings)-now-sum(max(0,x.end-max(now,x.start)) for x in own)
             return (-remaining,len(own),-len((set(e.skills)&set(t.optional_skills))-{t.skill}),completion,e.team!=original.team,e.id)
         failures=[]
         def valid(a):

@@ -9,7 +9,7 @@ from flask import Flask, render_template, request, session, redirect, url_for, f
 from ..infrastructure.database import Database
 from ..infrastructure.seed import seed
 from ..application.web_services import WebServices, number, text
-from ..application.services import ACTIVE
+from ..application.services import ACTIVE, generation_message, MODIFIED, OUTDATED, rejected_message, unresolved_message, blocked_message
 from ..domain.models import Action
 
 NAV_ADMIN=[('dashboard','Overview','grid'),('employees','Employees','users'),('tasks','Tasks','check'),('disruptions','Disruptions','alert'),('plans','Continuity plans','layers'),('reports','Reports','chart'),('activity','Activity log','clock'),('settings','Settings','settings')]
@@ -34,7 +34,7 @@ def create_app(database_path=None,testing=False):
     app=Flask(__name__)
     app.config.update(SECRET_KEY=os.environ.get('ISTAMER_DEMO_SECRET') or secrets.token_hex(32),TESTING=testing,
         SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax',PERMANENT_SESSION_LIFETIME=timedelta(hours=4),MAX_CONTENT_LENGTH=128*1024)
-    db=Database(database_path or Path('data')/'web-demo.sqlite3'); seed(db)
+    db=Database(database_path or os.environ.get('ISTAMER_DATABASE') or Path('data')/'web-demo.sqlite3'); seed(db)
     svc=WebServices(db); svc.prepare(); app.extensions['istamer_service']=svc
     app.jinja_env.filters['time']=hhmm
     app.jinja_env.filters['pretty']=lambda x:str(x).replace('_',' ').capitalize()
@@ -150,8 +150,8 @@ def create_app(database_path=None,testing=False):
             data=svc.dashboard(g.actor)
             if not set(selected)<=set(data['tasks']): raise ValueError('Unknown task.')
             p=svc.generate_current(g.actor,selected)
-            if not p: flash('No affected or at-risk tasks require a plan.','info'); return redirect(url_for('plans'))
-            flash('Proposed plan created. No operational changes have been applied.','success'); return redirect(url_for('plan_detail',pid=p.id))
+            if not p: flash('No affected or at-risk tasks were identified. No continuity plan is required.','info'); return redirect(url_for('plans'))
+            flash(generation_message(p),'success'); return redirect(url_for('plan_detail',pid=p.id))
         except ValueError as exc: flash(str(exc),'error'); return redirect(url_for('plans'))
 
     @app.get('/plans/<pid>')
@@ -166,7 +166,7 @@ def create_app(database_path=None,testing=False):
         roles('ADMIN'); f=request.form
         def do():
             version=number(f.get('version'),'Version',1,1000000); data=svc.dashboard(g.actor); p=next((x for x in data['plans'] if x.id==pid),None)
-            if not p or p.version!=version: raise ValueError('Outdated plan version. Reload first.')
+            if not p or p.version!=version: raise ValueError(OUTDATED)
             actions=[]
             for a in p.actions:
                 if not check('keep_'+a.task_id): continue
@@ -176,29 +176,32 @@ def create_app(database_path=None,testing=False):
                 kind='REASSIGN' if eid!=t.employee_id else 'REMOTE'
                 actions.append(replace(a,employee_id=eid,kind=kind,arrangement=t.arrangement if kind=='REASSIGN' else 'REMOTE',reason='Administrator proposed a different employee; full validation required.'))
             return svc.modify(g.actor,pid,version,actions,svc.now())
-        return postback('plan_detail',do,lambda p:'Plan version '+str(p.version)+' saved. Fresh approval is required for any change.',pid=pid)
+        return postback('plan_detail',do,lambda p: MODIFIED if p.version!=int(f['version']) else None,pid=pid)
 
     @app.post('/plans/<pid>/regenerate')
     def plan_regenerate(pid):
         roles('ADMIN')
-        return postback('plan_detail',lambda:svc.regenerate(g.actor,pid,number(request.form.get('version'),'Version',1,1000000),request.form.getlist('include')),'Reassessment complete. No operational changes executed.',pid=pid)
+        return postback('plan_detail',lambda:svc.regenerate(g.actor,pid,number(request.form.get('version'),'Version',1,1000000),request.form.getlist('include')),lambda p: MODIFIED if p.version!=int(request.form['version']) else 'Reassessment complete. No operational changes executed.',pid=pid)
 
     @app.post('/plans/<pid>/approve')
     def plan_approve(pid):
-        roles('ADMIN')
+        if g.role!='ADMIN': abort(403, description='You are not authorized to approve this continuity plan.')
         if not check('approval'):
             flash('Explicit approval of the whole current version is required.','error'); return redirect(url_for('plan_detail',pid=pid))
         try:
             p=svc.approve_and_execute(g.actor,pid,number(request.form.get('version'),'Version',1,1000000),svc.now())
-            if p.status=='EXECUTED': flash('All approved operational changes were committed together. Tasks are not marked complete.','success')
-            else: flash('Nothing was applied. Review the current validation or execution issues.','error')
+            if p.status=='EXECUTED': flash(f'Continuity plan {pid} has been executed successfully.','success')
+            elif p.status=='REVIEW_REQUIRED':
+                flash(blocked_message(p.errors),'error')
+            else: flash(p.errors[0],'error')
         except (ValueError,KeyError) as exc: flash(str(exc),'error')
         return redirect(url_for('plan_detail',pid=pid))
 
     @app.post('/plans/<pid>/reject')
     def plan_reject(pid):
         roles('ADMIN')
-        return postback('plan_detail',lambda:svc.reject(g.actor,pid,number(request.form.get('version'),'Version',1,1000000),text(request.form.get('reason',''),'Operational reason',250),svc.now()),'Plan rejected. Existing task arrangements remain unchanged.',pid=pid)
+        reason=request.form.get('reason','')
+        return postback('plan_detail',lambda:svc.reject(g.actor,pid,number(request.form.get('version'),'Version',1,1000000),text(reason,'Operational reason',250) if reason.strip() else '',svc.now()),rejected_message(pid),pid=pid)
 
     @app.get('/availability')
     def availability():
@@ -206,7 +209,7 @@ def create_app(database_path=None,testing=False):
 
     @app.post('/availability')
     def confirm():
-        roles('EMPLOYEE'); return postback('availability',lambda:svc.confirm(g.actor,request.form.get('status'),check('remote_ready'),check('workplace_access')),'Your own availability was confirmed. No task assignment was changed.')
+        roles('EMPLOYEE'); return postback('availability',lambda:svc.confirm(g.actor,request.form.get('status'),check('remote_ready'),check('workplace_access')),'Your availability has been updated successfully.')
 
     @app.get('/changes')
     def changes():
@@ -248,4 +251,5 @@ def create_app(database_path=None,testing=False):
     @app.errorhandler(404)
     def error_page(exc):
         return render_template('error.html',title='Request unavailable',code=exc.code,message=exc.description),exc.code
+    app.jinja_env.globals['unresolved_message'] = unresolved_message
     return app

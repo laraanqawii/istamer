@@ -50,7 +50,7 @@ Employees need Istamer to:
 
 > Enable organizations to complete at least 90% of affected critical tasks by their deadlines during disruptions, without compromising employee safety.
 
-The 90% figure is an initial target. It has not been validated and is not guaranteed.
+Measure completion against original deadlines. Among affected critical tasks whose original deadlines are due, count those completed on or before those deadlines. Report extended-deadline success separately and show N/A when no tasks qualify. The 90% figure is an initial target. It has not been validated and is not guaranteed.
 
 ## 4. Glossary
 

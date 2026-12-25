@@ -1,6 +1,6 @@
 # Istamer — Version 1 Architecture
 
-**Scope:** One organization per hosted instance
+**Scope** — One organization per local demo database. Hosting remains unverified.
 
 ## 1. Purpose and boundaries
 
@@ -8,7 +8,7 @@ Istamer analyzes operational disruptions and proposes alternative work arrangeme
 
 The selected web migration uses Python, Flask, Jinja-rendered HTML, local CSS and vanilla JavaScript, SQLite, internal accounts with role-based authorization, and Pytest. Streamlit remains a local fallback. The lightweight scheduler and persistent SQLite-backed in-app notifications described below are implemented for the MVP. Email, SMS, third-party notification services, multi-tenant hosting, and external scheduling services are out of scope.
 
-The approved product definition, accepted ADRs, feature specification, and detailed requirements are authoritative for business behavior. This document defines component boundaries and proposed implementation structure; it does not replace or extend those rules.
+The approved product definition, accepted ADRs, feature specification, and detailed requirements are authoritative for business behavior. This document describes the local implementation and its boundaries.
 
 ## 2. Project structure
 
@@ -24,6 +24,7 @@ istamer/
 ├── README.md                              # Existing: project summary
 ├── STATUS.md                              # Existing: current project status
 ├── EVIDENCE.md                            # Existing: Project Brain evidence
+├── evidence/acceptance/                   # Saved reports and replay observations
 ├── app.py                                 # Existing: Streamlit fallback
 ├── web_app.py                             # Existing: Flask local entry point
 ├── pyproject.toml                         # Existing: package and dependencies
@@ -55,6 +56,7 @@ istamer/
 │       └── scheduler.py                   # Separate 60-second scheduler process; not started by Flask
 ├── tests/                                 # Existing
 │   ├── tests-001.md                      # Existing: documented acceptance tests
+│   ├── browser_inbox.py                   # Separate Playwright test
 │   └── test_*.py                         # Existing: automated Pytest files
 ├── docs/
 │   ├── PRODUCT.md                         # Existing
@@ -77,7 +79,7 @@ istamer/
 | Component | Responsibility |
 |---|---|
 | **Web UI (Flask/Jinja) and Streamlit fallback** | Navigation, forms, display, and collection of user actions. Calls application services. |
-| **Authentication** | Internal account creation, secure password hashing, password reset, and session identity. Plain-text passwords are never stored. |
+| **Authentication** | Fictional accounts use salted PBKDF2 hashes in SQLite and signed Flask sessions. Production provisioning and password reset remain open. |
 | **Authorization** | Application-level role and scope checks for Administrators, Team Leaders, and Employees, following ADR-003 and R43. Users cannot set or change their own roles or permissions. |
 | **Application layer** | Use-case orchestration and authorization checks for each operation. |
 | **Domain layer** | Deterministic impact analysis, planning rules, eligibility, explanations, and validation, independent of UI and storage. |
@@ -90,17 +92,7 @@ The UI may hide controls based on roles, but authorization must also be enforced
 
 ## 4. Service contracts and main logic
 
-Before implementation, agree on service contract behavior and data shapes. Contracts must not depend on UI-specific types or database-specific objects.
-
-The service contracts should define:
-
-- Request and result data for availability updates, impact analysis, plan generation, plan edits, approval/execution, rejection, and notifications.
-- The identity and authorization context supplied with each operation.
-- How plans, versions, actions, unresolved tasks, and explanations are represented.
-- Expected validation, authorization, conflict, and persistence failure outcomes.
-- Transaction boundaries and the state guaranteed after success or failure.
-
-These are contract topics, not final function signatures.
+[Services](../src/istamer/application/services.py) checks account scope, manages plan versions and coordinates execution. [WebServices](../src/istamer/application/web_services.py) adds management workflows, role-scoped projections, business time and scheduler cycles. The domain receives employee, task and settings values and a local minute. SQLite connections stay outside domain rules. These internal interfaces are still subject to change.
 
 Application services coordinate the workflows; domain logic performs the decisions. Core capabilities include:
 
@@ -113,7 +105,7 @@ Application services coordinate the workflows; domain logic performs the decisio
 - Processing due confirmation and shift-related events.
 - Calculating metrics from the stored history required by R40–R41.
 
-Impact analysis and plan generation can be triggered by the operational and time-based events specified in the requirements, as well as by an authorized administrator. Human approval remains mandatory before operational execution.
+Supported operational changes refresh impact and reassess recovery. Scheduler timeouts trigger impact analysis. Administrators request plan generation or reassessment. Automatic generation and consolidation across every specified event remain incomplete.
 
 ## 5. Data model
 
@@ -147,11 +139,11 @@ SQLite primary keys and transaction-protected service checks preserve record uni
 
 1. A user signs in. Application services resolve identity and check role and scope before protected reads or changes.
 2. An employee confirms availability/readiness, or an authorized user records relevant operational information. The application validates and persists permitted data and required audit history.
-3. Approved operational events and time-based events invoke impact analysis and, where required by the requirements, plan generation. An authorized administrator can also request analysis or planning.
+3. The dashboard derives current task impact. A missing or expired confirmation means UNKNOWN immediately. Only a currently confirmed AVAILABLE employee may receive a new assignment.
 4. Domain services evaluate impact and deterministic planning rules against current persisted information. They produce proposals, explanations, and unresolved-task reasons.
 5. The application stores the plan and version. The UI presents it for review. Planning itself does not change operational assignments or schedules.
-6. Overlapping-plan consolidation, partial-plan behavior, manual review, cancellation, versioning, rejection, and execution failure follow the authoritative requirements R30–R39 and AC26–AC35, AC39–AC41, AC50–AC55.
-7. An authorized administrator explicitly approves the whole plan version for immediate execution. The application revalidates that version against the latest available information.
+6. Generation blocks overlapping active scope. Explicit consolidation keeps the selected plan ID. Edits preserve earlier versions. A partial plan leaves unresolved tasks unchanged. Team Leaders see own-team actions and safe incoming counts even when a plan also contains local tasks. Cross-team submissions and plan decisions remain administrator-only.
+7. The administrator approves the whole current version. Inside `BEGIN IMMEDIATE`, the service verifies authority, version and executable status, writes `APPROVAL_ATTEMPT`, then compares the stored plan with the approved plan and rechecks authority. It refreshes time and reloads employees, tasks and settings before validating availability, readiness, qualifications, safety, schedule, workload, deadlines and applicable restrictions. Extension actions must still match the deterministic recommendation. The same transaction holds the write lock through execution. A competing writer waits. An in-transaction trigger can change data before the final read, as [T09 demonstrates](../evidence/acceptance/diagnostics.md#final-trigger).
 8. If final validation fails, block all operational changes, invalidate approval, and set the plan to `REVIEW_REQUIRED` as required by R37. If validation succeeds, commit all approved operational changes, execution status, and required audit records in one SQLite transaction. Each execution audit entry includes the complete prior and resulting assignment, work arrangement, schedule, and deadline for its action, as required by R38. On a technical execution failure, roll back operational changes and successful-execution snapshots; after rollback, a separate safe persistence transaction records `EXECUTION_FAILED`, invalidates approval for execution, and records the privacy-safe failure audit information required by R39. The application must not claim the failure was recorded if that follow-up persistence also fails; it must surface the persistence problem for recovery.
 9. If execution committed successfully, persistent in-app notification processing begins. A notification failure never undoes execution or causes the plan to execute again. The existing execution audit event remains durable pending work; later scheduler cycles retry using deterministic notification IDs.
 
@@ -163,11 +155,15 @@ R47 governs execution notices: create them only after successful whole-plan comm
 
 ## 7. SQLite and scheduler
 
-The app and one lightweight background scheduler use the same persistent SQLite database on the hosted instance, through repository implementations. Check due work every 60 seconds. Use `Asia/Hebron` for business dates and shift calculations and UTC for persisted timestamps. The scheduler calls application services for confirmation expiry, timeout reminders, shift-end cancellation, and next-shift reassessment. It does not independently implement those rules and never executes plans.
+Flask and one separately started scheduler share the same SQLite file. [Database.transaction](../src/istamer/infrastructure/database.py) sets a ten-second connection timeout, begins an immediate transaction, commits on success and rolls back on exceptions. The database serializes writers. This behavior does not establish throughput or resilience under sustained contention.
 
-Persist confirmation requests, notifications, and the minimum scheduler processing state needed to resume eligible overdue work after restart while respecting shift expiration and cancellation. Enforce R8's one-reminder-per-expired-request rule with persistent identifiers, SQLite uniqueness constraints, and idempotent operations. Use transaction boundaries and current-state rechecks to prevent conflicting plan execution and concurrent overload, as required by R32–R39 and R46–R47. Prevent unintended scheduler startup during automated tests. The scheduler must not execute plans.
+The `scenario` clock stores a business date and local minute. Under the transaction lock, `WebServices.business_time` resolves the stored value, an injected aware clock or an explicit cycle instant. The first test tick can initialize a pre-shift fixture. After an advance, stale ticks cannot rewind the clock. Day rollover clears minute-only confirmations. `Asia/Hebron` governs working hours and dates. Confirmation timestamps, request deadlines and notification timestamps use UTC. Task schedules and approval/execution audit minutes remain local minute values in this single-day model.
 
-Run one scheduler process for the MVP with `PYTHONPATH=src python -m istamer.scheduler` from the repository root; `--once` runs one deterministic cycle and `--database` selects an isolated database. Flask app creation and tests do not start it. Database primary keys and idempotency protect against duplicate work if a cycle is repeated or an unintended second process runs. The exact transaction mode, lock handling, busy timeout, backup process, and deployment process manager need implementation detail.
+The application projects each persisted UTC confirmation onto the single-day employee schedule on load. Domain checks use the minimum of this bound, current policy validity from the original confirmation, and shift end. Minute-only seed fixtures use policy and shift end. A shorter policy takes effect in live checks. Once its window has elapsed, a later increase cannot revive that confirmation. A scheduler cycle records expiry and starts a distinct request when work still requires one during the shift.
+
+The [scheduler](../src/istamer/scheduler.py) runs immediately and then waits 60 real seconds between checks. It neither advances the default simulated time nor executes plans. Flask startup does not spawn it. Each cycle expires confirmations, cancels out-of-shift requests before issuing reminders and reassesses active commitments. Eligible unanswered requests receive one reminder and an administrator notice at timeout. A fresh in-shift request gets a full timeout. The scheduler stores request IDs, state and notices transactionally. A failed cycle rolls back for retry. On restart the same checks process eligible overdue work while respecting shift end.
+
+Post-commit delivery runs separately. The execution event holds pending work. Deterministic IDs include plan, version, task and recipient. A failed recipient leaves retryable work while other notices can persist. Later cycles reuse the IDs. The event becomes complete when all expected notices exist. See [recovery observations](../evidence/acceptance/final-traces.md#t22).
 
 ## 8. Adding a feature
 
@@ -182,14 +178,7 @@ Run one scheduler process for the MVP with `PYTHONPATH=src python -m istamer.sch
 
 ## 9. Run and test
 
-```bash
-python -m pip install -e ".[dev]"
-streamlit run app.py
-python -m istamer.scheduler
-pytest
-```
-
-When implemented, run the scheduler as a separate process from the web server, configured to use the same persistent SQLite database. Use fictional employee data in development, testing, and demonstrations as required by ADR-003.
+Use the [local setup and startup guide](../README.md#set-up-the-local-demo) and [test commands](../README.md#run-the-checks). Keep all fixtures fictional under ADR-003. The [evidence index](../EVIDENCE.md#software-verification) distinguishes automated regression, scenario replay and browser scope.
 
 ## 10. Traceability
 
@@ -212,9 +201,8 @@ The references match the requirement IDs and files in the repository. Relative d
 The following details remain unresolved and are not decided here:
 
 - Requirements OD1–OD7, OD9, OD11, and remaining OD12 details, including representation and time conventions, disruption verification, plan consolidation ID selection, qualification verification, metric periods, other detailed permissions/security controls, and post-MVP retention. OD10 and OD13 are resolved for the MVP in the requirements.
-- First administrator bootstrap, account creation authority/workflow, password reset recovery, session lifetime, and choice of password-hashing library.
-- Detailed permissions/security controls and post-MVP retention remain open under OD12.
-- SQLite transaction configuration and durable database backup/recovery.
+- Production administrator bootstrap, account provisioning, password recovery, session lifetime and password storage policy.
+- Production lock handling, load limits, process supervision and durable database backup and recovery.
 - Final service contract data shapes and integration details between the frontend and backend. Administrator-only plan mutations and own-team-only cross-team plan impact remain required by R43.
 
 ## 12. Local web migration implementation

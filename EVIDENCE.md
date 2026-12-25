@@ -1,3 +1,36 @@
+# Software verification
+
+The application replay used fictional data in isolated SQLite databases on `lara/final-acceptance-fixes`. The baseline commit was `82dc9ea`. The later runs included uncommitted corrections. [Acceptance cases](tests/tests-001.md) define the inputs and expected results. The reports below record observations at each stage.
+
+| Recorded run | PASS | FAIL | PARTIAL |
+|---|---:|---:|---:|
+| [Baseline report and traces](evidence/acceptance/baseline.html) | 21 | 5 | 1 |
+| [After corrections](evidence/acceptance/corrected.md) | 26 | 0 | 1 |
+| [Final replay after T25 approval](evidence/acceptance/final.md) | 27 | 0 | 0 |
+| [Independent review corrections](evidence/acceptance/independent-review.md) | 27 | 0 | 0 |
+
+The independent review found that a policy increase could extend confirmed work beyond persisted expiry despite the earlier green replay. The follow-up suite passed 67/67, including 17 targeted checks. The separate Chrome inbox test passed. The [new regression checks](tests/test_independent_review.py) cover that gap and catalog wording. The [portable replay](tests/replay_acceptance.py) retains the approved T25 fixture. Approval and execution audit times remain local minutes without full UTC timestamps.
+
+## What changed
+
+- **T02, T05 and T11.** Partial plans now use M10 with the actual count, approval uses M19 and M20, and blanks reach M21. Success uses M28. M33 describes only the recipient's change. [Saved checks](evidence/acceptance/checks.md#final) identify the exact catalog entries compared.
+- **T09.** Final validation reloads operational data after the approval audit under the SQLite write lock. The [synthetic mutation](evidence/acceptance/diagnostics.md#final-trigger) blocked both transfers. The [competing writer](evidence/acceptance/final-traces.md#t09) waited for execution. [T10](evidence/acceptance/final-traces.md#t10) and [T23](evidence/acceptance/final-traces.md#t23) exercised rollback. [T22](evidence/acceptance/final-traces.md#t22) exercised retry without repeat execution.
+- **T13 and T24.** The Team Leader view counts incoming work even alongside local tasks. [Mixed-team observations](evidence/acceptance/final-traces.md#t13) show the scoped view and denied mutations.
+- **Time and recovery.** Flask and the scheduler share business time. The [CLI observations](evidence/acceptance/diagnostics.md#clock) cover shift boundaries. The [correction report](evidence/acceptance/corrected.md) records why the harness synchronized its injected clock. T16, T17 and T20 exercised restart and duplicate prevention.
+- **T25.** The [original fixture](evidence/acceptance/diagnostics.md#original-fixture) reached shift end before duration-based expiry. The owner approved a 60-minute validity exception for this case alone. The [formal run](evidence/acceptance/diagnostics.md#formal-t25) and [replay](evidence/acceptance/final-traces.md#t25) both produced a distinct request at 09:05 due at 09:35. The historical PARTIAL result stands.
+
+## Test scope
+
+[Final logs](evidence/acceptance/checks.md#final) record **50 pytest passes in 76.75 seconds** and **one separate Chrome inbox pass in 6.59 seconds**. The browser test exercised 360, 768 and 1440 px and simulated retrieval and read failures. [Earlier static checks](evidence/acceptance/checks.md#corrected) include JavaScript syntax. Both rounds recorded successful Git whitespace checks.
+
+The archive preserves reports with local links adjusted, groups console logs and per-case traces by run, and omits local tool installations and databases. [Source hashes](evidence/acceptance/diagnostics.md#source-hashes) refer to the original local inputs. The 27 scenarios cover a subset of the requirements. Sewar's manual checks and a full browser walkthrough remain pending. The evidence establishes neither production readiness nor achievement of the 90% North Star.
+
+## Historical Project Brain reviews
+
+The original reviews below describe the project at their respective review dates. Test C retains the historical line numbers in its link labels. The links now target the corresponding sections so they remain useful as files change. Their implementation status, open decisions and pending software tests are historical. Consult [current status](STATUS.md) and the [authoritative requirements](docs/requirements/001-continuity-planning.md) for current decisions.
+
+---
+
 # Test A — Before Stranger Test
 
 - **Project:** Istamer
@@ -366,8 +399,8 @@ Do not modify any files or perform Git operations.
 ### Acceptance criterion
 
 - **ID:** AC29 — Modification.
-- **Authoritative definition:** [docs/requirements/001-continuity-planning.md:689–697](docs/requirements/001-continuity-planning.md#L689-L697)
-- **Concise specification reference:** [specs/001-continuity-planning.md:43](specs/001-continuity-planning.md#L43)
+- **Authoritative definition:** [docs/requirements/001-continuity-planning.md:689–697](docs/requirements/001-continuity-planning.md#ac29--modification)
+- **Concise specification reference:** [specs/001-continuity-planning.md:43](specs/001-continuity-planning.md#acceptance-criteria)
 
 ### Related business rules
 
@@ -385,11 +418,11 @@ All three rules are explicitly linked from AC29 at line 691.
 
 | Test | File and line | Relationship |
 |---|---|---|
-| T05 | [tests/tests-001.md:23](tests/tests-001.md#L23) | Direct |
-| T06 | [tests/tests-001.md:24](tests/tests-001.md#L24) | Direct |
-| T12 | [tests/tests-001.md:30](tests/tests-001.md#L30) | Indirect |
+| T05 | [tests/tests-001.md:23](tests/tests-001.md#test-cases) | Direct |
+| T06 | [tests/tests-001.md:24](tests/tests-001.md#test-cases) | Direct |
+| T12 | [tests/tests-001.md:30](tests/tests-001.md#test-cases) | Indirect |
 
-Coverage is documented at lines [34](tests/tests-001.md#L34) and [37](tests/tests-001.md#L37).
+Coverage is documented at lines [34](tests/tests-001.md#coverage) and [37](tests/tests-001.md#coverage).
 
 T12 is indirectly related to AC29 and directly supported by R33, R37, M24, and ADR-002.
 
@@ -399,7 +432,7 @@ All three software tests remain **Not run / Pending**.
 
 **ADR-002 — Require Human Approval Before Executing Continuity Plans.**
 
-**Source:** [docs/decisions/ADR-002-human-approval.md:19–26](docs/decisions/ADR-002-human-approval.md#L19-L26)
+**Source:** [docs/decisions/ADR-002-human-approval.md:19–26](docs/decisions/ADR-002-human-approval.md#decision)
 
 The direct AC29-to-ADR-002 reference was reported as **NOT FOUND**.
 
@@ -407,7 +440,7 @@ However, the relationship was successfully traced through:
 
 **AC29 → R37 → ADR-002**
 
-The explicit R37 reference to ADR-002 is at [docs/requirements/001-continuity-planning.md:301](docs/requirements/001-continuity-planning.md#L301).
+The explicit R37 reference to ADR-002 is at [docs/requirements/001-continuity-planning.md:301](docs/requirements/001-continuity-planning.md#r37).
 
 ### Project status
 

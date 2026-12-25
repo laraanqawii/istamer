@@ -1,36 +1,23 @@
-# Istamer — Project Status
-Last updated: 2026-12-25
+# Istamer — Project status
 
-## Done
+Last updated 2026-12-25
 
-- Product boundaries and ADR-001–ADR-003 are documented. `CLAUDE.md` remains the Project Brain entry point.
-- Phase 1 backend review and implementation are complete. Existing availability rules and Team Leader authorization boundaries are preserved.
-- Phase 2 approved backend scope is implemented: full before/after execution snapshots in the existing audit record; SQLite-backed in-app notifications; confirmation request, reminder, expiry, shift-end and next-shift processing; a separate 60-second scheduler; and safe own-team Team Leader impact projection.
-- Notification retrieval and read-state endpoints are recipient scoped. The authenticated header shows an inbox and unread count. Plan detail and approved changes show role-scoped execution snapshots.
-- Focused automated tests cover availability expiry, UNKNOWN assignment exclusion, scheduler restart/idempotency, notification read state and persistence, execution rollback and retry, and Team Leader scope.
-- Complete automated suite: `.venv/bin/python -m pytest -q` — **45 passed** (41 baseline and four new cases) plus one separate Chrome test at 360, 768 and 1440 px on 2026-12-25.
-- `git diff --check` passed for the Phase 2 changes.
+## Completed
 
-## Remaining work and limits
+- The Flask demo supports deterministic proposals, explicit whole-version approval, final validation, atomic execution and scoped before/after history.
+- The separate scheduler shares simulated business time with Flask. SQLite stores recipient-scoped notices, request state and retry work.
+- [Verified results](EVIDENCE.md#software-verification) include all 27 documented scenarios, 67 pytest checks and the separate Chrome inbox test. T25 uses the approved test-only validity exception.
+- [Independent review fixes](evidence/acceptance/independent-review.md) bound work by persisted expiry, align supported messages and correct scenario mappings. The executable replay is in tests/replay_acceptance.py.
 
-- The count refreshes on page load, opening the inbox and successful read updates. The inbox requires JavaScript.
-- Requirements OD1–OD7, OD9, OD11, and remaining detailed permissions/security and post-MVP retention in OD12 remain open. OD10 notification behavior and OD13 scheduler operation are resolved and implemented for the MVP. Advanced permanent notification failure handling and retry limits are Future Work.
-- Full browser walkthrough, production authentication, deployment controls, concurrent execution stress testing, and wider production-policy verification remain outstanding.
-- The MVP retains notifications and execution audit history without automatic deletion. Post-MVP retention remains an OD12 decision.
+## Remaining limits
+
+- [Open decisions](docs/requirements/001-continuity-planning.md) include OD1–OD7, OD9, OD11 and the remaining OD12 permissions, security and post-MVP retention details. OD10 and OD13 are resolved for the MVP.
+- [Implementation limits](docs/WEB_IMPLEMENTATION.md#open-decisions-and-limitations) include single-day planning, incomplete event-driven recovery and permanent notification failure handling.
+- Approval and execution audit times remain local minutes without full UTC timestamps.
+- Production authentication, deployment controls and concurrency stress testing remain outstanding. The replay does not establish complete requirements coverage or validate the 90% North Star.
 
 ## Next
 
-1. Review the inbox and execution history with each role.
-2. Obtain human approval before any follow-up changes outside the approved Phase 2 scope.
-
-## Blocked / Waiting
-
-- No implementation is blocked by an open decision in the approved Phase 2 scope. Remaining OD items above do not block this MVP backend work.
-- No commit or push has been made.
-
-## References
-
-- [Requirements](docs/requirements/001-continuity-planning.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Acceptance tests](tests/tests-001.md)
-- [Web implementation notes](docs/WEB_IMPLEMENTATION.md)
+1. Record Sewar's pending manual tests with observed results.
+2. Walk through every role, form and session on a fresh fictional database, including accessibility and mobile layouts.
+3. Resolve outstanding policy decisions with the owners before expanding scope.
