@@ -13,6 +13,8 @@ The independent review found that a policy increase could extend confirmed work 
 
 **Post-merge regression run.** On `main` at commit `954a7aa`, 67 regression tests passed in 80.27 seconds.
 
+**Final post-merge automated verification.** On December 25, 2026, `python -m pytest -q` ran on `main` at commit `8ef5be2`. **69 passed, 0 failed** in 85.69 seconds (0:01:25).
+
 ## What changed
 
 - **T02, T05 and T11.** Partial plans now use M10 with the actual count, approval uses M19 and M20, and blanks reach M21. Success uses M28. M33 describes only the recipient's change. [Saved checks](evidence/acceptance/checks.md#final) identify the exact catalog entries compared.

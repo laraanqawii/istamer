@@ -3,7 +3,8 @@
 ## Done
 - Phase 1 and the approved Phase 2 backend scope are implemented. Flask supports availability, authorization, deterministic proposals, whole-version approval, final validation, atomic execution and scoped history.
 - The scheduler shares simulated time with Flask. SQLite stores recipient-scoped notices, requests and retries. Automated tests verified persistence across reopen and atomic execution after final validation.
-- The [acceptance replay](tests/tests-001.md) passed all 27 documented scenarios. T25 uses the approved test-only validity exception. The latest merged suite on main passed **69 tests**, up from 67 at `954a7aa`.
+- The [acceptance replay](tests/tests-001.md) passed all 27 documented scenarios. T25 uses the approved test-only validity exception.
+- On December 25, 2026, the final post-merge run of `python -m pytest -q` on `main` at `8ef5be2` finished with **69 passed, 0 failed** in 85.69 seconds (0:01:25), up from 67 passes at `954a7aa`.
 - [Independent review fixes](evidence/acceptance/independent-review.md) enforce persisted expiry, align supported messages and correct scenario mappings.
 - The [Chrome inbox check](EVIDENCE.md#software-verification) passed at 360, 768 and 1440 px. The [BUG-01 regression and browser retest](tests/BUG-01.md) passed.
 - V1 returned to `PENDING_APPROVAL` without executing changes. A01 approved and executed it at simulated 11:05. K05 switched to Remote for E02 with schedule and deadline unchanged. Both roles saw before/after snapshots. E02 marked the notice read and the unread count fell from 1 to 0.
