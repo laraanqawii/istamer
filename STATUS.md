@@ -1,28 +1,26 @@
 # Istamer — Project status (2026-12-25)
 
 ## Done
-
-- The Flask demo supports deterministic proposals, explicit whole-version approval, final validation, atomic execution and scoped before/after history.
-- The separate scheduler shares simulated business time with Flask. SQLite stores recipient-scoped notices, request state and retry work.
-- [Verified results](EVIDENCE.md#software-verification) include all 27 documented scenarios, 67 pytest checks and the separate Chrome inbox test. T25 uses the approved test-only validity exception.
-- [Independent review fixes](evidence/acceptance/independent-review.md) bound work by persisted expiry, align supported messages and correct scenario mappings. The executable replay is in tests/replay_acceptance.py.
-- On `main` at `954a7aa`, 67 post-merge regression tests passed in 80.27 seconds.
+- Phase 1 and the approved Phase 2 backend scope are implemented. Flask supports availability, authorization, deterministic proposals, whole-version approval, final validation, atomic execution and scoped history.
+- The scheduler shares simulated time with Flask. SQLite stores recipient-scoped notices, requests and retries. Automated tests verified persistence across reopen and atomic execution after final validation.
+- The [acceptance replay](tests/tests-001.md) passed all 27 documented scenarios. T25 uses the approved test-only validity exception. The latest merged suite on main passed **69 tests**, up from 67 at `954a7aa`.
+- [Independent review fixes](evidence/acceptance/independent-review.md) enforce persisted expiry, align supported messages and correct scenario mappings.
+- The [Chrome inbox check](EVIDENCE.md#software-verification) passed at 360, 768 and 1440 px. The [BUG-01 regression and browser retest](tests/BUG-01.md) passed.
+- V1 returned to `PENDING_APPROVAL` without executing changes. A01 approved and executed it at simulated 11:05. K05 switched to Remote for E02 with schedule and deadline unchanged. Both roles saw before/after snapshots. E02 marked the notice read and the unread count fell from 1 to 0.
 
 ## In progress
-
-- Manual verification remains pending. Codex Brain results remain valid within their documented scope and do not establish Claude `/memory` verification.
+- Manual verification beyond the inbox and BUG-01 checks remains pending. Codex Brain results cover only their documented scope and do not verify Claude `/memory`.
 
 ## Next
-
-1. Run the pending manual tests and record observed results.
+1. Review inbox and execution history with each role and record remaining manual test results.
 2. Walk through every role, form and session on a fresh fictional database, including accessibility and mobile layouts.
-3. Once authentication is available, run Claude `/memory` and record the outcome.
+3. Once authenticated, run Claude `/memory` and record the outcome.
 
 ## Blocked / waiting
-- [Claude `/memory` verification](EVIDENCE.md#claude-code-verification) is **blocked**. Claude Code CLI 2.1.356 installed and launched successfully. Authentication stopped because no eligible Claude subscription or API access was available. The command was never run.
+- [Claude Code CLI 2.1.356](EVIDENCE.md#claude-code-verification) installed and launched successfully. Authentication was blocked because no eligible Claude subscription or API access was available. Claude `/memory` was never run.
 - [Implementation limits](docs/WEB_IMPLEMENTATION.md#open-decisions-and-limitations) include single-day planning, incomplete event-driven recovery and limited handling of permanent notification failures.
-- Approval and execution audit times remain local minutes without full UTC timestamps.
-- Production authentication, deployment controls and concurrency stress testing remain outstanding. The replay does not establish complete requirements coverage or validate the 90% North Star.
+- Unread counts refresh on page load, inbox open and successful read. Approval and execution audit times use local minutes without full UTC timestamps.
+- Production authentication, deployment controls and concurrency stress testing remain outstanding. The replay does not establish full requirements coverage, production readiness or the 90% North Star.
 
 ## Open questions
-- [Open decisions](docs/requirements/001-continuity-planning.md) awaiting owner input before scope expansion include OD1–OD7, OD9, OD11 and the remaining OD12 permissions, security and post-MVP retention details. OD10 and OD13 are resolved for the MVP.
+- [Owner decisions](docs/requirements/001-continuity-planning.md) remain open for OD1–OD7, OD9, OD11 and the remaining OD12 permissions, security and post-MVP retention details. OD10 and OD13 are resolved for the MVP.

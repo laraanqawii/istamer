@@ -87,6 +87,47 @@ def test_sqlite_state_survives_application_restart(tmp_path):
     assert state['statuses']['E01']=='UNAVAILABLE'
     assert state['now']==500
 
+def test_reassess_review_required_refreshes_same_version_and_enables_approval(app):
+    from dataclasses import replace
+    from istamer.application.services import load, save_plan
+    from istamer.domain.models import Action, Plan, Task
+    from istamer.infrastructure.database import Database
+    from istamer.infrastructure.repositories import all_rows, put
+    from istamer.application.web_services import WebServices
+
+    svc=app.extensions['istamer_service']
+    action=Action('K05','E02','REMOTE',600,660,'REMOTE','Keep original employee; confirmed remote work.')
+    plan=Plan('BUG-01',1,[action],{},'REVIEW_REQUIRED',[
+        'E02: missing current AVAILABLE confirmation.',
+        'K05: remote readiness or support missing.',
+    ])
+    with svc.db.transaction() as c:
+        employees,_,_=load(c)
+        for eid,employee in employees.items():
+            put(c,'employees',eid,replace(employee,availability='UNAVAILABLE',confirmed_at=None,remote_ready=False))
+        put(c,'tasks','K05',Task('K05','Fictional access task','E02','support',600,660,720,
+            remote_supported=True,obstacle=True,safe_for_demo=True))
+        save_plan(c,plan)
+        put(c,'employees','E02',replace(employees['E02'],availability='AVAILABLE',confirmed_at=480,remote_ready=True))
+
+    client=app.test_client(); csrf=login(client)
+    response=client.post(f'/plans/{plan.id}/regenerate',data={'_csrf':csrf,'version':'1'},follow_redirects=True)
+    assert response.status_code==200
+    reopened=WebServices(Database(svc.db.path))
+    persisted=next(p for p in reopened.dashboard('A01')['plans'] if p.id==plan.id)
+    assert persisted.version==1
+    assert persisted.status=='PENDING_APPROVAL'
+    assert persisted.errors==[]
+    assert persisted.actions==[action]
+    assert reopened.dashboard('A01')['tasks']['K05'].arrangement=='ONSITE'
+    assert reopened.dashboard('A01')['tasks']['K05'].employee_id=='E02'
+    with reopened.db.transaction() as c:
+        version=all_rows(c,'versions')['BUG-01:1']
+    assert version['status']=='PENDING_APPROVAL' and version['errors']==[]
+    html=response.get_data(as_text=True)
+    approval=html.split(f'action="/plans/{plan.id}/approve"',1)[1].split('</form>',1)[0]
+    assert 'disabled' not in approval
+
 def test_notifications_are_recipient_scoped_and_readable(app):
     svc=app.extensions['istamer_service']
     svc.notifications.create('A01','TEST','Admin notice','Offline safe',key='test:admin')
