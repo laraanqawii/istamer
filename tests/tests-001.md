@@ -14,7 +14,7 @@ Reset before each case. Start at 08:05 on 14 January 2027, local time. Use only 
 
 ## Test cases
 
-The Actual and Pass/Fail columns record the [final automated acceptance replay](../evidence/acceptance/final.md) with isolated fictional databases. See [execution history](../EVIDENCE.md#software-verification) for earlier outcomes. T09 combines an in-transaction trigger with a separate writer that waited until commit. T25 alone overrides the common confirmation fixture. Manual sign-off is separate.
+T01–T27 record the [final automated acceptance replay](../evidence/acceptance/final.md) with isolated fictional databases. T28–T29 record the BUG-01 regressions; T30 is a separate focused AC3 test. See [execution history](../EVIDENCE.md#software-verification) for earlier outcomes. T09 combines an in-transaction trigger with a separate writer that waited until commit. T25 alone overrides the common confirmation fixture. Manual sign-off is separate.
 
 | ID | AC | Exact Input | Expected Result | Actual | Pass/Fail |
 |---|---|---|---|---|---|
@@ -48,30 +48,20 @@ The Actual and Pass/Fail columns record the [final automated acceptance replay](
 
 | T28 | AC50, R31–R33 | A REVIEW_REQUIRED V1 has a remote action and stale availability/readiness errors. E02 reconfirms AVAILABLE and remote ready; reassessment keeps actions and scope unchanged. | Persist refreshed validation, clear stale errors and set PENDING_APPROVAL without incrementing V1; reload V1 and verify approval is available. | Automated regression passed. Browser retest on 2026-12-25 also verified approval became available, followed by successful execution; see [BUG-01 evidence](BUG-01.md). | PASS |
 | T29 | AC50, R31–R33, M25 | Reassess while required availability or remote readiness remains missing and no executable action remains. | Keep REVIEW_REQUIRED with current validation errors and block approval/execution with the specified no-executable-actions message. | `tests/test_web_services.py::test_reassess_invalid_plan_stays_blocked` | PASS |
+| T30 | AC3, R10, R12 | During K01's required 09:00–11:00 work, E01 confirms UNAVAILABLE. Before the confirmation, the task has no obstacle and E01 has safe onsite access. | Impact analysis reports E01 as UNAVAILABLE and K01 as AFFECTED; before confirmation K01 is UNAFFECTED. | `tests/test_web_services.py::test_ac3_confirmed_unavailability_during_required_work_is_affected` · focused pytest passed | PASS |
 
 ## Coverage
 
-The documented acceptance subset covers AC5–AC8 (T14, T17, T19–T20, T25–T27), AC10 (T01), AC26 (T02, T08), AC27 (T03–T04), AC29 (T05–T06, T12 indirectly), AC37–AC39 (T07–T10, T18, T22–T23), AC49 (T18, T22), AC50 (T28–T29), AC52 (T07, T10, T22–T23), AC53 (T13, T24), AC54 (T15, T21), and AC55 (T16–T17, T20, T26). T06 also checks AC17 and AC18, and T11 checks AC31. Other ACs remain outside this documented test subset.
+The documented acceptance subset covers AC3 (T30), AC5–AC8 (T14, T17, T19–T20, T25–T27), AC10 (T01), AC26 (T02, T08), AC27 (T03–T04), AC29 (T05–T06, T12 indirectly), AC37–AC39 (T07–T10, T18, T22–T23), AC49 (T18, T22), AC50 (T28–T29), AC52 (T07, T10, T22–T23), AC53 (T13, T24), AC54 (T15, T21), and AC55 (T16–T17, T20, T26). T06 also checks AC17 and AC18, and T11 checks AC31. Other ACs remain outside this documented test subset.
 
 - T19 and T25 test confirmation expiry (AC5, R6). T25 also observes the subsequent unanswered request timeout (AC6) in its trace. T26 checks reminder persistence and recovery on retry (AC6, R8, AC55). T27 checks shift-end cancellation after a reminder, whereas AC7 starts before timeout. T18 and T22 check delivery retry under R47. Only T15 and T21 exercise AC54 read state across restart. Only T17 and T20 demonstrate a new next-shift request (AC8).
 - T05 and T06 intentionally cover edits to P01 v1 while it is PENDING_APPROVAL, before A01 selects **Approve & Execute**.
 - T12 relates indirectly to AC29 through the edit that creates v2. Direct support comes from [R33](../docs/requirements/001-continuity-planning.md#r33), [R37](../docs/requirements/001-continuity-planning.md#r37), [M24](../docs/requirements/001-continuity-planning.md#6-exact-system-messages) and [ADR-002](../docs/decisions/ADR-002-human-approval.md).
+- AC3 directly links R10 and R12. ADR-001 is related indirectly through R1 rule-based planning; ADR-003 is related indirectly through R4/R5 employee-confirmed availability and privacy. AC3 does not directly cite either ADR.
 
 - T28's manual browser result is separate from the 27-case automated acceptance replay: V1 stayed V1, stale errors cleared, reassessment made no operational change, and the later authorized execution preserved E02 assignment, 14:00–15:00 schedule and 16:00 deadline. Both admin and employee views showed snapshots; E02's K05 notice was marked read and unread count moved 1→0.
 
 
 ## Manual browser acceptance
 
-These focused browser observations were completed on 2026-12-25 after PR #17 merged into main at `851f280`. They are manual results, separate from the automated replay and pytest results above. Detailed evidence is in [the acceptance follow-up](../evidence/acceptance/independent-review.md#subsequent-manual-browser-acceptance). No complete role-based browser walkthrough is claimed.
-
-### Persistence — PASS
-
-After stopping and restarting Flask, E02 signed in and still saw K05's execution history. Complete before/after snapshots remained available. K05 stayed assigned to E02; its arrangement remained Remote, its schedule 14:00–15:00 and deadline 16:00. The existing notification remained Read and unread count was zero. Traceability: R38, AC52 and AC54; related automated cases T07, T15 and T21.
-
-### Automatic plan cancellation — PASS
-
-Plan `dfa40be67f1c` V1 began in manual review for K05. After E02 confirmed availability and remote readiness, K05 became unaffected and the plan was automatically cancelled. No operational changes were applied. Traceability: R36 and AC34; related automated coverage includes `tests/test_web_services.py::test_verified_recovery_cancels_unexecuted_plan`.
-
-### Final Validation — PASS
-
-Plan `77077673f4bc` V1 began with zero executable actions. E02 confirmed Available, remote readiness and safe workplace access in the fictional demo. Reassessment created V2 as PENDING_APPROVAL with one executable action and no manual-review tasks, proposing K04 from E03 to E02. E02 then confirmed Unavailable before approval. A01 selected Approve & Execute; final validation blocked execution, retained V2 as REVIEW_REQUIRED and reported E02's unavailability and missing K04 workplace-access confirmation. K04 remained assigned to E03, Onsite, 12:00–14:00, due 14:00. Traceability: R37 and AC38; T09 is the related automated final-validation scenario.
+These focused browser observations were completed on 2026-12-25 after PR #17 merged into main at `851f280`. They are manual results, separate from automated replay and pytest results. See the [canonical detailed browser record](../evidence/acceptance/independent-review.md#subsequent-manual-browser-acceptance) for persistence (R38, AC52, AC54), automatic plan cancellation (R36, AC34), and Final Validation (R37, AC38; related automated T09). No complete role-based browser walkthrough is claimed.

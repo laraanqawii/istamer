@@ -121,6 +121,23 @@ def test_availability_status_requires_current_explicit_confirmation(svc):
         assert current_status(replace(e,confirmed_at=480),539,short_validity)=='AVAILABLE'
         assert current_status(replace(e,confirmed_at=480),540,short_validity)=='UNKNOWN'
 
+def test_ac3_confirmed_unavailability_during_required_work_is_affected(svc):
+    svc.advance_clock('A01',570)  # 09:30, during K01's 09:00–11:00 required work
+    with svc.db.transaction() as c:
+        employees,tasks,_=load(c)
+        put(c,'employees','E01',replace(employees['E01'],workplace_access=True))
+        put(c,'tasks','K01',replace(tasks['K01'],arrangement='ONSITE',obstacle=False))
+
+    before=svc.dashboard('A01')
+    assert before['statuses']['E01']=='AVAILABLE'
+    assert before['impacts']['K01']=='UNAFFECTED'
+
+    svc.confirm('E01','UNAVAILABLE',False,False)
+
+    after=svc.dashboard('A01')
+    assert after['statuses']['E01']=='UNAVAILABLE'
+    assert after['impacts']['K01']=='AFFECTED'
+
 def test_availability_shift_boundaries_are_unknown_outside_shift(svc):
     from istamer.domain.impact import current_status
     with svc.db.transaction() as c:
