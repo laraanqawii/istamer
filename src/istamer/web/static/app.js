@@ -3,7 +3,11 @@
 const readiness = document.querySelector('[data-readiness]');
 if (readiness) {
   function syncReadiness() {
-    readiness.disabled = readiness.form.elements.status.value !== 'AVAILABLE';
+    const status = readiness.form.elements.status;
+    readiness.disabled = status.value !== 'AVAILABLE' || status[0].matches(':disabled');
+    document.getElementById('readiness-help').textContent = readiness.disabled
+      ? (status.value === 'UNAVAILABLE' ? 'Both options are cleared while unavailable.' : 'Choose Available to enable these options during your shift.')
+      : 'Select either option, both or neither. Each answer is independent.';
     if (readiness.disabled) {
       for (const box of readiness.querySelectorAll('input')) box.checked = false;
     }
@@ -28,11 +32,22 @@ for (const form of document.forms) {
   const tasks = [...form.querySelectorAll('input[name=tasks]')];
   const skills = [...form.querySelectorAll('input[name=skills]')];
   const fields = form.elements;
+  const selection = form.querySelector('.selection-list');
+  const count = document.createElement('small');
+  if (selection && tasks.length) {
+    count.setAttribute('role', 'status');
+    selection.after(count);
+  }
+  const textInputs = form.querySelectorAll('input[required]:not([type]),input[required][type=text]');
   function validate() {
+    for (const field of textInputs) {
+      field.setCustomValidity(field.value && !field.value.trim() ? 'Enter text other than spaces.' : '');
+    }
     if (skills.length) {
       skills[0].setCustomValidity(skills.some(box => box.checked) ? '' : 'Select at least one verified skill.');
     }
     if (tasks.length) {
+      count.textContent = tasks.filter(box => box.checked).length + ' of ' + tasks.length + ' selectable tasks chosen';
       tasks[0].setCustomValidity(tasks.some(box => box.checked) ? '' : 'Select at least one task.');
     }
     const start = fields.start || fields.shift_start;
@@ -80,6 +95,10 @@ if (nav && sidebar) {
     nav.setAttribute('aria-expanded', String(open));
     if (open) sidebar.querySelector('[aria-current]')?.focus();
   }
+  sidebar.querySelector('[data-close-nav]').addEventListener('click', () => {
+    toggle(false);
+    nav.focus();
+  });
   toggle(false);
   nav.addEventListener('click', () => toggle(!sidebar.classList.contains('open')));
   document.addEventListener('keydown', event => {
@@ -96,6 +115,7 @@ if (nav && sidebar) {
 }
 
 for (const button of document.querySelectorAll('[data-dismiss]')) {
+  button.hidden = false;
   button.addEventListener('click', () => button.closest('.flash').remove());
 }
 for (const button of document.querySelectorAll('[data-account]')) {
@@ -105,4 +125,32 @@ for (const button of document.querySelectorAll('[data-account]')) {
     password.value = 'demo-only';
     password.focus();
   });
+}
+
+// Decisions apply to the persisted version. Never carry consent across edits.
+const editor = document.querySelector('[data-plan-edit]');
+if (editor) {
+  const warning = document.querySelector('[data-unsaved]');
+  const approval = document.querySelector('[name=approval]');
+  const controls = document.querySelectorAll('#decision button, [name=approval], [data-reassess] button');
+  const enabled = [...controls].filter(control => !control.disabled);
+  function reviewEdits() {
+    let dirty = false;
+    for (const row of editor.querySelectorAll('.edit-action')) {
+      const keep = row.querySelector('input');
+      const employee = row.querySelector('select');
+      employee.disabled = !keep.checked;
+      if (!keep.checked || !employee.selectedOptions[0]?.defaultSelected) dirty = true;
+    }
+    warning.hidden = !dirty;
+    if (dirty) approval.checked = false;
+    for (const control of enabled) control.disabled = dirty;
+  }
+  editor.addEventListener('change', reviewEdits);
+  editor.addEventListener('reset', () => queueMicrotask(reviewEdits));
+  window.addEventListener('pageshow', () => {
+    approval.checked = false;
+    reviewEdits();
+  });
+  reviewEdits();
 }
