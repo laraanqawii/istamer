@@ -13,6 +13,7 @@ class Employee:
     remote_supported: bool = False
     workplace_access: bool = True
     safe_for_demo: bool = False
+    confirmed_until: int | None = None
 @dataclass(frozen=True)
 class Task:
     id: str

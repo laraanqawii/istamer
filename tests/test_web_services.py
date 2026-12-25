@@ -72,7 +72,7 @@ def test_reassess_invalid_plan_stays_blocked(svc):
     assert updated.status=='REVIEW_REQUIRED'
     assert updated.errors
     assert not updated.actions
-    with pytest.raises(ValueError,match='non-executable'):
+    with pytest.raises(ValueError,match='This plan cannot be approved because it contains no executable actions.'):
         svc.approve_and_execute('A01',updated.id,updated.version,svc.now())
 
 def test_post_commit_scoped_change_view(svc):

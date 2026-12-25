@@ -4,10 +4,10 @@ from datetime import datetime, timedelta, timezone
 import re
 from uuid import uuid4
 from zoneinfo import ZoneInfo
-from .services import Services, load, audit, plan_obj, save_plan, ACTIVE
+from .services import Services, load, audit, plan_obj, save_plan, ACTIVE, notify_admins, OUTDATED
 from .authorization import require_admin, require_self
 from ..domain.models import Employee, Task, Settings, Action, Plan
-from ..domain.impact import impact, current_status
+from ..domain.impact import impact, current_status, confirmation_end
 from ..domain.planning import generate
 from ..domain.validation import validate
 from ..infrastructure.repositories import put, all_rows
@@ -63,12 +63,21 @@ def feasible_existing(t, em, ts, s, now):
     if t.skill not in e.skills or current_status(e,now,s)!='AVAILABLE': return False
     if t.arrangement=='REMOTE' and not (e.remote_supported and e.remote_ready and t.remote_supported): return False
     if t.arrangement=='ONSITE' and not e.workplace_access: return False
-    if not (e.shift_start<=t.start<t.end<=min(t.deadline,e.shift_end,(e.confirmed_at or 0)+s.validity_minutes)) or t.end<=now: return False
+    if not (e.shift_start<=t.start<t.end<=min(t.deadline,confirmation_end(e, s))) or t.end<=now: return False
     own=sorted((x for x in ts.values() if x.active and x.employee_id==e.id),key=lambda x:x.start)
-    return len(own)<=s.max_tasks and not any(a.end>b.start for a,b in zip(own,own[1:])) and sum(max(0,x.end-max(now,x.start)) for x in own)<=min(e.shift_end,(e.confirmed_at or 0)+s.validity_minutes)-now
+    return len(own)<=s.max_tasks and not any(a.end>b.start for a,b in zip(own,own[1:])) and sum(max(0,x.end-max(now,x.start)) for x in own)<=confirmation_end(e, s)-now
 
 
-def reconcile_recoveries(c,user,now):
+def cancellation_notice(service, c, pid, retained=None):
+    if retained:
+        body = f'Continuity plan {pid} has been cancelled because its relevant tasks were consolidated into plan {retained}.'
+    else:
+        body = f'Continuity plan {pid} has been cancelled because all associated tasks are now unaffected.'
+    notify_admins(c, service.notifications, 'PLAN_CANCELLED', 'Continuity plan cancelled',
+                  body, f'cancelled:{pid}', {'plan_id': pid}, now=service.timestamp(c))
+
+
+def reconcile_recoveries(service,c,user,now):
     """Only remove recovered scope after reliable feasibility checks, never execute."""
     em,ts,s=load(c)
     for p in active_plans(c):
@@ -77,6 +86,7 @@ def reconcile_recoveries(c,user,now):
         if not recovered: continue
         if scope and recovered==scope:
             p.status='CANCELLED'; p.errors=[]; put(c,'plans',p.id,p)
+            cancellation_notice(service, c, p.id)
             audit(c,'PLAN_CANCELLED',user,now,plan_id=p.id,version=p.version,reason='All associated tasks reliably unaffected and feasible; no operational changes.',approval_invalidated=True)
         else:
             actions=[a for a in p.actions if a.task_id not in recovered]
@@ -88,21 +98,75 @@ def reconcile_recoveries(c,user,now):
             save_plan(c,updated); audit(c,'SCOPE_REEVALUATED',user,now,plan_id=p.id,version=updated.version,recovered=sorted(recovered),approval_invalidated=True)
 
 
-def after_change(c,user,now):
-    capture_impact(c,now); reconcile_recoveries(c,user,now)
+def after_change(service,c,user,now):
+    capture_impact(c,now); reconcile_recoveries(service,c,user,now)
 
 
 HEBRON=ZoneInfo('Asia/Hebron')
 UTC=timezone.utc
 
 
+def confirmation_expiry(row, settings):
+    return min(datetime.fromisoformat(row['valid_until_utc'].replace('Z', '+00:00')),
+               datetime.fromisoformat(row['shift_end_at_utc'].replace('Z', '+00:00')),
+               datetime.fromisoformat(row['confirmed_at_utc'].replace('Z', '+00:00')) + timedelta(minutes=settings.validity_minutes))
+
+
 class WebServices(Services):
     def __init__(self,db,notifications=None,utc_clock=None):
         super().__init__(db,notifications)
-        self.utc_clock=utc_clock or (lambda:datetime.now(UTC))
+        self.utc_clock=utc_clock
 
-    def effective_now(self,c,now):
-        return all_rows(c,'scenario')['clock']['minute']
+    def timestamp(self,c):
+        clock=all_rows(c,'scenario')['clock']
+        midnight=datetime.fromisoformat(clock['date']).replace(tzinfo=HEBRON)
+        return (midnight+timedelta(minutes=clock['minute'])).astimezone(UTC)
+
+    def business_time(self,c,instant=None):
+        """Resolve time under the SQLite lock, shared across Flask and scheduler.
+
+        The demo is paused between advances. An injected UTC source (including
+        a wall clock) or explicit cycle can drive it. The first explicit tick
+        can initialize a pre-shift fixture. Published ticks never rewind.
+        """
+        clock=all_rows(c,'scenario')['clock']
+        previous=self.timestamp(c)
+        explicit=instant is not None
+        if not explicit:
+            if self.utc_clock is None:
+                return previous
+            instant=self.utc_clock()
+        now=as_utc(instant).replace(second=0,microsecond=0)
+        if now==previous and not explicit:
+            return previous
+        if clock.get('advanced') and now<=previous:
+            return previous
+        local=now.astimezone(HEBRON)
+        date=local.date().isoformat()
+        minute=local.hour*60+local.minute
+        if date!=clock['date'] or now<previous:
+            # Minute-only fixture confirmations must never carry into a new day.
+            for employee in load(c)[0].values():
+                if employee.confirmed_at is not None and (date!=clock['date'] or employee.confirmed_at>minute):
+                    put(c,'employees',employee.id,replace(employee,confirmed_at=None))
+        put(c,'scenario','clock',dict(date=date,minute=minute,advanced=True))
+        return now
+
+    def effective_now(self,c,now=None):
+        instant=self.business_time(c)
+        # Do not depend on a scheduler tick to enforce persisted expiration.
+        employees=all_rows(c,'employees')
+        settings=Settings(**all_rows(c,'settings')['demo'])
+        for eid,row in all_rows(c,'availability_confirmations').items():
+            employee=employees.get(eid)
+            if not employee or employee['confirmed_at'] is None:
+                continue
+            if (row['state']!='CURRENT' or row['status']!=employee['availability']
+                    or not datetime.fromisoformat(row['confirmed_at_utc'].replace('Z', '+00:00'))<=instant<confirmation_expiry(row, settings)):
+                employee['confirmed_at']=None
+                put(c,'employees',eid,employee)
+        local=instant.astimezone(HEBRON)
+        return local.hour*60+local.minute
 
     def prepare(self):
         with self.db.transaction() as c:
@@ -116,11 +180,11 @@ class WebServices(Services):
             capture_impact(c,485)
 
     def now(self):
-        with self.db.transaction() as c: return all_rows(c,'scenario')['clock']['minute']
+        with self.db.transaction() as c: return self.effective_now(c)
 
     @staticmethod
     def _shift_end_utc(employee, local_now):
-        end=local_now.replace(hour=employee.shift_end//60,minute=employee.shift_end%60,second=0,microsecond=0)
+        end=local_now.replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(minutes=employee.shift_end)
         if end<=local_now:
             end=end+timedelta(days=1)
         return end.astimezone(UTC)
@@ -146,7 +210,9 @@ class WebServices(Services):
         self.notifications.persist_in_transaction(
             c,f'confirmation-request:{request_id}:{employee.id}',employee.id,
             'AVAILABILITY_REQUEST','Availability confirmation requested',
-            'Please confirm your current availability for work. You do not need to provide private reasons.',
+            ('Your availability confirmation has expired. Please confirm your current availability.'
+             if source_key.startswith('reconfirm:') else
+             'Please confirm your current availability for work. You do not need to provide private reasons.'),
             {'request_id':request_id,'employee_id':employee.id},now=now)
         return request
 
@@ -169,7 +235,8 @@ class WebServices(Services):
             row=all_rows(c,'notifications').get(notification_id)
             if not row or row.get('recipient')!=user:
                 raise PermissionError('Notification is not available to this account.')
-        return self.notifications.mark_read(user,notification_id,now=now or self.utc_clock())
+            instant=self.business_time(c,now)
+        return self.notifications.mark_read(user,notification_id,now=instant)
 
     def notifications_for(self,user):
         with self.db.transaction() as c:
@@ -178,20 +245,22 @@ class WebServices(Services):
 
     def run_scheduler_cycle(self,now=None):
         """Run due work once; safe to call on startup and on each 60-second tick."""
-        now=as_utc(now or self.utc_clock()); local=now.astimezone(HEBRON)
-        minute=local.hour*60+local.minute
         counts={'expired':0,'cancelled':0,'requests':0,'reminders':0,'notifications':0}
         with self.db.transaction() as c:
+            now=self.business_time(c,now)
+            local=now.astimezone(HEBRON)
+            minute=local.hour*60+local.minute
             em,ts,settings=load(c)
             confirmations=all_rows(c,'availability_confirmations')
             requests=all_rows(c,'confirmation_requests')
             for eid,row in confirmations.items():
                 if row.get('state')!='CURRENT': continue
-                if now>=datetime.fromisoformat(row['valid_until_utc'].replace('Z','+00:00')) or now>=datetime.fromisoformat(row['shift_end_at_utc'].replace('Z','+00:00')):
+                if now>=confirmation_expiry(row, settings):
                     employee=em.get(eid)
                     if employee and employee.confirmed_at is not None:
                         put(c,'employees',eid,replace(employee,confirmed_at=None))
                         em[eid]=replace(employee,confirmed_at=None)
+                    row['valid_until_utc']=utc_text(confirmation_expiry(row, settings))
                     row['state']='EXPIRED'; put(c,'availability_confirmations',eid,row)
                     confirmations[eid]=row; counts['expired']+=1
 
@@ -202,7 +271,9 @@ class WebServices(Services):
                     request['state']='CANCELLED_SHIFT_END'
                     put(c,'confirmation_requests',request_id,request)
                     employee=em.get(request['employee_id'])
-                    if employee and employee.confirmed_at is not None:
+                    latest=confirmations.get(request['employee_id'])
+                    if (employee and employee.confirmed_at is not None and
+                            not (latest and latest['state']=='CURRENT' and latest['confirmed_at_utc']>=request['shift_end_at_utc'])):
                         employee=replace(employee,confirmed_at=None)
                         put(c,'employees',employee.id,employee); em[employee.id]=employee
                     counts['cancelled']+=1
@@ -211,7 +282,7 @@ class WebServices(Services):
                 due=datetime.fromisoformat(request['due_at_utc'].replace('Z','+00:00'))
                 if now<due: continue
                 employee=em.get(request['employee_id'])
-                if not employee: continue
+                if not employee or not employee.shift_start<=minute<employee.shift_end: continue
                 request['state']='REMINDER_SENT'; request['reminder_created']=True
                 put(c,'confirmation_requests',request_id,request)
                 self.notifications.persist_in_transaction(
@@ -239,9 +310,14 @@ class WebServices(Services):
                 latest=confirmations.get(eid)
                 confirmed_at=(datetime.fromisoformat(latest['confirmed_at_utc'].replace('Z','+00:00')) if latest else None)
                 valid=bool(latest and latest.get('state')=='CURRENT' and confirmed_at<=now
-                           and now<datetime.fromisoformat(latest['valid_until_utc'].replace('Z','+00:00'))
-                           and now<datetime.fromisoformat(latest['shift_end_at_utc'].replace('Z','+00:00')))
-                if valid: continue
+                           and now<confirmation_expiry(latest, settings))
+                # The single-day seed has minute-only confirmations. Apply the
+                # same shift and validity checks as the planner until rollover.
+                if (valid or latest is None) and current_status(employee,minute,settings)!='UNKNOWN':
+                    continue
+                if employee.confirmed_at is not None:
+                    employee=replace(employee,confirmed_at=None)
+                    put(c,'employees',eid,employee)
                 same_shift=[r for r in all_rows(c,'confirmation_requests').values()
                             if r.get('employee_id')==eid and r.get('business_date')==local.date().isoformat()
                             and r.get('state') in ('PENDING','REMINDER_SENT')]
@@ -266,7 +342,7 @@ class WebServices(Services):
 
     def dashboard(self,user):
         with self.db.transaction() as c:
-            a=self.actor(c,user); now=all_rows(c,'scenario')['clock']['minute']; em,ts,s=load(c)
+            a=self.actor(c,user); now=self.effective_now(c); em,ts,s=load(c)
             all_em=em
             if a['role']=='EMPLOYEE':
                 em={a['employee_id']:em[a['employee_id']]}; ts={k:t for k,t in ts.items() if t.employee_id in em}
@@ -283,14 +359,16 @@ class WebServices(Services):
                 # No full cross-team plan or employee data leaks. Show only current team tasks and safe operational summaries.
                 for raw in all_rows(c,'plans').values():
                     p=plan_obj(raw); scoped={k for k in task_scope(p) if k in ts}
-                    team_actions=[action for action in p.actions if action.employee_id in em]
-                    has_team_employee=bool(team_actions)
-                    if scoped or has_team_employee:
+                    incoming=[x for x in p.actions if x.task_id not in scoped and x.employee_id in em]
+                    if scoped or incoming:
                         safe_actions=[replace(x,reason='Team-scoped proposal; administrator reviews full plan.') for x in p.actions if x.task_id in scoped and x.employee_id in em]
                         hidden=(scoped-{x.task_id for x in safe_actions})
                         unresolved={k:'Requires administrator coordination or review.' for k in hidden}
-                        if has_team_employee and not scoped:
-                            unresolved={'Team impact':f'The plan contains {len(team_actions)} proposed assignment(s) affecting your team; an administrator reviews the full plan.'}
+                        for action in p.actions:
+                            if action.task_id in hidden:
+                                unresolved[action.task_id]='Outgoing assignment from your team. An administrator reviews the transfer.'
+                        if incoming:
+                            unresolved['Team impact']=f'{len(incoming)} proposed assignment(s) incoming to your team. An administrator reviews the full plan.'
                         plans.append(Plan(p.id,p.version,safe_actions,unresolved,p.status,[]))
             notices=[]
             if a['role'] in ('EMPLOYEE','TEAM_LEADER'):
@@ -325,13 +403,13 @@ class WebServices(Services):
                                 notices.append(dict(scoped_change(change),minute=minute,assigned=assigned,**legacy))
             notifications=self.notifications.for_recipient_in_transaction(c,user)
             audit(c,'SCOPED_READ',user,now,scope=a['role'])
-            return dict(role=a['role'],employees=em,tasks=ts,settings=s,plans=plans,events=events,disruptions=disruptions,departments=departments,skills=skills,statuses=statuses,impacts=impacts,notices=notices,notifications=notifications,now=now)
+            return dict(business_date=all_rows(c,'scenario')['clock']['date'],role=a['role'],employees=em,tasks=ts,settings=s,plans=plans,events=events,disruptions=disruptions,departments=departments,skills=skills,statuses=statuses,impacts=impacts,notices=notices,notifications=notifications,now=now)
 
     def add_catalog(self,user,kind,name):
         if kind not in ('skills','departments'): raise ValueError('Invalid catalog.')
         name=text(name,'Name',48)
         with self.db.transaction() as c:
-            require_admin(self.actor(c,user)); now=all_rows(c,'scenario')['clock']['minute']
+            require_admin(self.actor(c,user)); now=self.effective_now(c)
             if name.casefold() in {k.casefold() for k in all_rows(c,kind)}: raise ValueError('This entry already exists.')
             put(c,kind,name,{'name':name}); audit(c,'CATALOG_ADDED',user,now,catalog=kind,name=name)
 
@@ -339,7 +417,7 @@ class WebServices(Services):
         eid=ident(eid,'E'); name=text(name,'Fictional display name',60); start=number(shift_start,'Shift start',0,1439); end=number(shift_end,'Shift end',1,1440)
         if end<=start or not verified: raise ValueError('A valid shift and explicit fictional qualification verification are required.')
         with self.db.transaction() as c:
-            require_admin(self.actor(c,user)); now=all_rows(c,'scenario')['clock']['minute']; em,ts,s=load(c)
+            require_admin(self.actor(c,user)); now=self.effective_now(c); em,ts,s=load(c)
             if team not in all_rows(c,'departments') or not skills or not set(skills)<=set(all_rows(c,'skills')): raise ValueError('Choose a department and verified skills from the catalog.')
             if create:
                 if eid in em or eid in all_rows(c,'accounts'): raise ValueError('Employee ID already exists.')
@@ -353,20 +431,23 @@ class WebServices(Services):
                 if any(t.skill not in skills or t.start<start or t.end>end or (t.arrangement=='REMOTE' and not remote_supported) for t in own): raise ValueError('Existing commitments conflict with these qualifications or hours; review tasks first.')
                 e=replace(old,name=name,team=team,skills=sorted(set(skills)),shift_start=start,shift_end=end,remote_supported=remote_supported)
                 if (start,end,remote_supported)!=(old.shift_start,old.shift_end,old.remote_supported): e=replace(e,confirmed_at=None)
-            put(c,'employees',eid,e); audit(c,'EMPLOYEE_CREATED' if create else 'EMPLOYEE_UPDATED',user,now,employee_id=eid); after_change(c,user,now)
+            put(c,'employees',eid,e); audit(c,'EMPLOYEE_CREATED' if create else 'EMPLOYEE_UPDATED',user,now,employee_id=eid); after_change(self,c,user,now)
 
     def save_task(self,user,tid,title,eid,skill,start,end,deadline,critical,priority,remote_supported,flexible,changeable,verified,create=False):
         tid=ident(tid,'K'); title=text(title,'Task title',100)
         start=number(start,'Start',0,1439); end=number(end,'End',1,1440); deadline=number(deadline,'Deadline',1,1440); priority=number(priority,'Priority',1,5)
         if not start<end<=deadline or not verified: raise ValueError('Verify the fictional task and enter start < end ≤ deadline.')
         with self.db.transaction() as c:
-            require_admin(self.actor(c,user)); now=all_rows(c,'scenario')['clock']['minute']; em,ts,s=load(c)
+            require_admin(self.actor(c,user)); now=self.effective_now(c); em,ts,s=load(c)
             if eid not in em or skill not in all_rows(c,'skills'): raise ValueError('Choose an existing employee and skill.')
             if create:
                 if tid in ts: raise ValueError('Task ID already exists.')
                 e=em[eid]; own=[t for t in ts.values() if t.active and t.employee_id==eid]
-                if not (e.safe_for_demo and current_status(e,now,s)=='AVAILABLE' and e.workplace_access and skill in e.skills and max(now,e.shift_start)<=start<end<=min(e.shift_end,(e.confirmed_at or 0)+s.validity_minutes)): raise ValueError('New assignments need confirmed eligibility, safe onsite access and covered working hours.')
-                if len(own)>=s.max_tasks or any(start<t.end and t.start<end for t in own): raise ValueError('New assignment would exceed capacity or overlap an existing task.')
+                if not (e.safe_for_demo and current_status(e,now,s)=='AVAILABLE' and e.workplace_access and skill in e.skills and max(now,e.shift_start)<=start<end<=confirmation_end(e, s)): raise ValueError('New assignments need confirmed eligibility, safe onsite access and covered working hours.')
+                if len(own)>=s.max_tasks: raise ValueError('The proposed assignment exceeds the company-defined active task limit.')
+                if end-start+sum(max(0,t.end-max(now,t.start)) for t in own)>confirmation_end(e,s)-now:
+                    raise ValueError("The proposed assignment exceeds the employee's available workload capacity.")
+                if any(start<t.end and t.start<end for t in own): raise ValueError('New assignment would overlap an existing task.')
                 t=Task(tid,title,eid,skill,start,end,deadline,critical,priority,remote_supported,flexible_slot=flexible,safe_for_demo=True,deadline_changeable=changeable,original_deadline=deadline)
             else:
                 if tid not in ts: raise ValueError('Task not found.')
@@ -376,14 +457,14 @@ class WebServices(Services):
                 if old.arrangement=='REMOTE' and not remote_supported: raise ValueError('Cannot remove remote support from a currently remote assignment through metadata editing.')
                 if old.affected_critical and not critical: raise ValueError('Preserve affected critical history.')
                 t=replace(old,title=title,critical=critical,priority=priority,remote_supported=remote_supported,flexible_slot=flexible,deadline_changeable=changeable)
-            put(c,'tasks',tid,t); audit(c,'TASK_CREATED' if create else 'TASK_UPDATED',user,now,task_id=tid); after_change(c,user,now)
+            put(c,'tasks',tid,t); audit(c,'TASK_CREATED' if create else 'TASK_UPDATED',user,now,task_id=tid); after_change(self,c,user,now)
 
     def create_disruption(self,user,title,kind,task_ids,verified):
         title=text(title,'Operational title',100)
         if kind not in ('Workplace access','Power outage','Connectivity interruption','Staff availability','Other verified obstacle'): raise ValueError('Choose a disruption category.')
         if not verified or not task_ids: raise ValueError('Administrator verification and affected task selection are required.')
         with self.db.transaction() as c:
-            require_admin(self.actor(c,user)); now=all_rows(c,'scenario')['clock']['minute']; em,ts,s=load(c)
+            require_admin(self.actor(c,user)); now=self.effective_now(c); em,ts,s=load(c)
             if not set(task_ids)<=set(ts) or any(not ts[k].active for k in task_ids): raise ValueError('Select active tasks only.')
             did='D'+uuid4().hex[:8].upper()
             put(c,'disruptions',did,dict(id=did,title=title,kind=kind,task_ids=sorted(set(task_ids)),state='VERIFIED',created_at=now,actor=user))
@@ -392,48 +473,60 @@ class WebServices(Services):
                 old=all_rows(c,'availability_confirmations').get(e.id)
                 if old and old.get('state')=='CURRENT':
                     old['state']='INVALIDATED'; put(c,'availability_confirmations',e.id,old)
-            audit(c,'DISRUPTION_VERIFIED',user,now,disruption_id=did,task_ids=sorted(set(task_ids))); after_change(c,user,now); return did
+            audit(c,'DISRUPTION_VERIFIED',user,now,disruption_id=did,task_ids=sorted(set(task_ids))); after_change(self,c,user,now); return did
 
     def resolve_disruption(self,user,did,verified):
         if not verified: raise ValueError('Verified operational resolution is required.')
         with self.db.transaction() as c:
-            require_admin(self.actor(c,user)); now=all_rows(c,'scenario')['clock']['minute']; em,ts,s=load(c); ds=all_rows(c,'disruptions'); d=ds.get(did)
+            require_admin(self.actor(c,user)); now=self.effective_now(c); em,ts,s=load(c); ds=all_rows(c,'disruptions'); d=ds.get(did)
             if not d or d['state']!='VERIFIED': raise ValueError('Active verified disruption not found.')
             d['state']='RESOLVED'; d['resolved_at']=now; put(c,'disruptions',did,d)
             remaining={k for key,other in ds.items() if key!=did and other['state']=='VERIFIED' for k in other['task_ids']}
             for k in d['task_ids']:
                 if k in ts and k not in remaining: put(c,'tasks',k,replace(ts[k],obstacle=False))
-            audit(c,'DISRUPTION_RESOLVED',user,now,disruption_id=did); after_change(c,user,now)
+            audit(c,'DISRUPTION_RESOLVED',user,now,disruption_id=did); after_change(self,c,user,now)
 
     def confirm(self,user,status,remote_ready,workplace_access,now=None):
         if status not in ('AVAILABLE','UNAVAILABLE'): raise ValueError('Explicit confirmation required.')
         with self.db.transaction() as c:
-            minute=all_rows(c,'scenario')['clock']['minute']; a=self.actor(c,user); eid=a.get('employee_id'); require_self(a,eid); em,_,_=load(c); e=em[eid]
+            instant=self.business_time(c,now)
+            local=instant.astimezone(HEBRON)
+            minute=local.hour*60+local.minute
+            a=self.actor(c,user); eid=a.get('employee_id'); require_self(a,eid); em,_,_=load(c); e=em[eid]
             if not e.shift_start<=minute<e.shift_end: raise ValueError('Outside scheduled hours. No response is required.')
-            wall_now=as_utc(now or self.utc_clock())
             updated=replace(e,availability=status,confirmed_at=minute,remote_ready=bool(remote_ready and status=='AVAILABLE'),workplace_access=bool(workplace_access and status=='AVAILABLE'))
-            put(c,'employees',eid,updated); self._record_confirmation(c,updated,status,wall_now)
-            audit(c,'CONFIRMATION',user,minute,employee_id=eid); after_change(c,user,minute)
+            put(c,'employees',eid,updated); self._record_confirmation(c,updated,status,instant)
+            audit(c,'CONFIRMATION',user,minute,employee_id=eid); after_change(self,c,user,minute)
 
     def change_settings(self,user,max_tasks,validity_minutes,timeout_minutes,max_extension_minutes):
         s=Settings(number(max_tasks,'Active tasks',1,30),number(validity_minutes,'Confirmation validity',1,1440),number(timeout_minutes,'Response timeout',1,1440),number(max_extension_minutes,'Cumulative extension',0,1440))
         with self.db.transaction() as c:
-            require_admin(self.actor(c,user)); now=all_rows(c,'scenario')['clock']['minute']; em,ts,_=load(c)
+            require_admin(self.actor(c,user)); now=self.effective_now(c); em,ts,previous=load(c)
             if any(sum(t.active and t.employee_id==e for t in ts.values())>s.max_tasks for e in em): raise ValueError('Existing active assignments exceed the new limit. Resolve them first.')
-            put(c,'settings','demo',s); audit(c,'POLICY_UPDATED',user,now); after_change(c,user,now)
+            # An elapsed policy window cannot reopen on a subsequent increase.
+            instant = self.timestamp(c)
+            for eid, row in all_rows(c, 'availability_confirmations').items():
+                expiry = min(confirmation_expiry(row, previous), confirmation_expiry(row, s))
+                if row['state']=='CURRENT' and instant >= expiry:
+                    row['valid_until_utc'] = utc_text(expiry)
+                    put(c, 'availability_confirmations', eid, row)
+            put(c,'settings','demo',s); audit(c,'POLICY_UPDATED',user,now); after_change(self,c,user,now)
 
     def advance_clock(self,user,minute):
         minute=number(minute,'Demo minute',0,1439)
         with self.db.transaction() as c:
-            require_admin(self.actor(c,user)); old=all_rows(c,'scenario')['clock']['minute']
+            require_admin(self.actor(c,user)); old=self.effective_now(c)
             if minute<old: raise ValueError('The demo clock cannot move backwards.')
             # Retain evidence that a task was affected before expiry changes the impact classification.
-            capture_impact(c,old); put(c,'scenario','clock',{'minute':minute,'date':'2027-01-14'}); audit(c,'DEMO_CLOCK_ADVANCED',user,minute); after_change(c,user,minute)
+            capture_impact(c,old)
+            local=self.timestamp(c).astimezone(HEBRON)
+            self.business_time(c,local.replace(hour=minute//60,minute=minute%60))
+            audit(c,'DEMO_CLOCK_ADVANCED',user,minute); after_change(self,c,user,minute)
 
     def complete_task(self,user,tid,verified):
         if not verified: raise ValueError('Confirm actual fictional task completion.')
         with self.db.transaction() as c:
-            require_admin(self.actor(c,user)); now=all_rows(c,'scenario')['clock']['minute']; em,ts,s=load(c); require_free(c,tid)
+            require_admin(self.actor(c,user)); now=self.effective_now(c); em,ts,s=load(c); require_free(c,tid)
             t=ts.get(tid)
             if not t or not t.active: raise ValueError('Active task not found.')
             if now<t.end: raise ValueError('The simulated clock must reach the task end before recording completion.')
@@ -442,7 +535,7 @@ class WebServices(Services):
 
     def report(self,user):
         with self.db.transaction() as c:
-            require_admin(self.actor(c,user)); now=all_rows(c,'scenario')['clock']['minute']; _,ts,_=load(c)
+            require_admin(self.actor(c,user)); now=self.effective_now(c); _,ts,_=load(c)
             def metric(items,deadline):
                 good=sum(t.completed_at is not None and t.completed_at<=deadline(t) for t in items)
                 return {'eligible':len(items),'success':good,'rate':round(100*good/len(items),1) if items else None}
@@ -458,9 +551,10 @@ class WebServices(Services):
     def regenerate(self,user,pid,version,include):
         """Explicit administrator-selected retention (demo proposal for unresolved OD7)."""
         with self.db.transaction() as c:
-            require_admin(self.actor(c,user)); now=all_rows(c,'scenario')['clock']['minute']; em,ts,s=load(c)
+            require_admin(self.actor(c,user)); now=self.effective_now(c); em,ts,s=load(c)
             active=active_plans(c); p=next((x for x in active if x.id==pid),None)
-            if not p or p.version!=version: raise ValueError('Outdated or inactive plan.')
+            if p and p.version!=version: raise ValueError(OUTDATED)
+            if not p: raise ValueError('Outdated or inactive plan.')
             scope=task_scope(p)|set(include)
             if not scope<=set(ts): raise ValueError('Invalid task scope.')
             merged=[]; changed=True
@@ -477,6 +571,7 @@ class WebServices(Services):
                 if all(feasible_existing(ts[k],em,ts,s,now) for k in scope):
                     for item in [p]+merged:
                         item.status='CANCELLED'; put(c,'plans',item.id,item); audit(c,'PLAN_CANCELLED',user,now,plan_id=item.id,version=item.version,reason='Verified recovery; no operational changes.')
+                        cancellation_notice(self, c, item.id)
                     return p
             errors=validate(acts,ts,em,s,now)
             status='REVIEW_REQUIRED' if errors else 'PENDING_APPROVAL'
@@ -493,5 +588,6 @@ class WebServices(Services):
             save_plan(c,updated)
             for other in merged:
                 other.status='CANCELLED'; put(c,'plans',other.id,other); audit(c,'PLAN_CONSOLIDATED',user,now,plan_id=other.id,version=other.version,retained=pid,approval_invalidated=True)
+                cancellation_notice(self, c, other.id, pid)
             audit(c,'PLAN_REGENERATED',user,now,plan_id=pid,version=updated.version,merged=[x.id for x in merged],approval_invalidated=True)
             return updated
