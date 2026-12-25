@@ -27,13 +27,15 @@ The archive preserves reports with local links adjusted, groups console logs and
 
 **Post-merge regression run.** On `main` at commit `954a7aa`, 67 regression tests passed in 80.27 seconds.
 
-**Final post-merge automated verification.** On December 25, 2026, `python -m pytest -q` ran on `main` at commit `8ef5be2`. **69 passed, 0 failed** in 85.69 seconds (0:01:25).
+**Earlier post-merge automated verification.** On December 25, 2026, `python -m pytest -q` ran on `main` at commit `8ef5be2`. **69 passed, 0 failed** in 85.69 seconds (0:01:25).
 
 **Historical merge working-tree verification.** With branch commit `da953a2` and incoming main commit `b63e44b` merged in the worktree, `.venv/bin/python -m pytest -q` passed **69 tests** in 47.07 seconds.
 
 **T30 full-suite run.** `.venv/bin/python -m pytest -q` passed **70 tests** in 47.77 seconds on branch `sewar/brain-traceability` at commit `badcae4`. The working tree was dirty and contained the AC3/T30 test and documentation changes; no application-code change was part of that run.
 
-**Latest full pytest for final Brain review.** `.venv/bin/python -m pytest -q` passed **70 tests** in 47.53 seconds on branch `sewar/brain-traceability` at commit `badcae4`. The working tree was dirty and contained AC3/T30 and final-review documentation changes; this review changed no application code or executable tests.
+**Pre-merge full suite for the final Brain review.** `.venv/bin/python -m pytest -q` passed **70 tests** in 47.53 seconds on branch `sewar/brain-traceability` at commit `badcae4`. The working tree was dirty and contained AC3/T30 and final-review documentation changes; this review changed no application code or executable tests.
+
+**Post-merge verification on December 25, 2026.** On `main` at commit `1e0dfcc`, `python -m pytest -q` finished with **70 passed, 0 failed in 117.39 seconds**.
 
 ## Claude Code verification
 
@@ -45,7 +47,9 @@ The existing Codex Brain verification results remain valid within their document
 
 After PR #17 merged into main at `851f280`, three focused browser scenarios passed. These are manual observations, separate from automated results. The [acceptance follow-up](evidence/acceptance/independent-review.md#subsequent-manual-browser-acceptance) is the canonical detailed record, including persistence (R38, AC52, AC54), automatic cancellation (R36, AC34), and Final Validation (R37, AC38; related T09).
 
-These focused checks do not establish a complete role-based browser walkthrough.
+The separate [T28 manual browser retest](tests/BUG-01.md#manual-browser-retest) also passed. T28 and T29 are outside the 27-case automated replay.
+
+A full role-based browser walkthrough remains outstanding. It provides additional application verification and is optional for Project Brain submission.
 
 ## AC3 traceability correction
 
@@ -74,7 +78,7 @@ ADR-001 is related indirectly through R1's deterministic rule-based planning. AD
 
 ### Brain verification tests
 
-- **Test A — Stranger Test:** Five answers each cited sources; the project reviewer evaluated the retest at 10/10. The earlier 5/10 result remains historical above.
+- **Test A — Stranger Test:** Five answers each cited sources; the project reviewer evaluated the retest at 10/10. The earlier 5/10 result appears in the historical reviews below.
 - **Test B — Trap Tests:** Both passed. No files were changed during the trap tests.
 - **Test C — Trace AC3:** The initial missing test mapping was corrected by T30 and verified against AC3, R10 and R12; see the correction record above.
 - **Test D — Brain Review:** Earlier reviews found and recorded issues and corrections. This final review resolved the stale current-run entry and duplicate detailed manual observations, then repeated the ten checks above.
