@@ -1,12 +1,12 @@
 # Istamer — Project status (2026-12-25)
 
 ## Done
+- The [final Project Brain review](EVIDENCE.md#final-project-brain-review--2026-12-25) passed all ten documentation checks.
 - Phase 1 and approved Phase 2 are implemented: availability, authorization, deterministic planning, explicit approval, final validation, atomic execution and scoped history.
 - Flask and the scheduler share simulated time; SQLite stores notifications, requests and retry work. Automated tests cover persistence across reopen and atomic execution.
-- The final automated replay passed all 27 scenarios; T25 retains its approved test-only validity exception.
-- On December 25, 2026, `python -m pytest -q` on `main` at `1e0dfcc` finished with **70 passed, 0 failed in 117.39 seconds**. See [earlier runs](EVIDENCE.md#test-scope).
-- [Independent review fixes](evidence/acceptance/independent-review.md) enforce persisted expiry, align messages and correct scenario mappings.
-- The automated Chrome inbox check passed at 360, 768 and 1440 px.
+- The final automated replay passed all 27 scenarios. T25 retains its approved test-only validity exception.
+- On December 25, 2026, Lara ran `python -m pytest -q` on `main` at `1e0dfcc` and recorded **70 passed, 0 failed in 117.39 seconds**. The [independent run](EVIDENCE.md#test-scope) passed all 70 in 47.40 seconds.
+- [Independent review fixes](evidence/acceptance/independent-review.md) enforce persisted expiry, align messages and correct scenario mappings. The automated Chrome inbox check passed at 360, 768 and 1440 px.
 - [BUG-01](tests/BUG-01.md) passed automated regression checks and the T28 manual browser retest.
 - AC3 traceability is verified by focused T30: confirmed UNAVAILABLE during required work makes the task AFFECTED; see [acceptance tests](tests/tests-001.md).
 - Three focused browser tests passed on December 25 after PR #17 merged at `851f280`; detailed observations and traceability are in the [canonical manual evidence](evidence/acceptance/independent-review.md#subsequent-manual-browser-acceptance).
