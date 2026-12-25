@@ -23,7 +23,17 @@ The independent review found that a policy increase could extend confirmed work 
 
 [Final logs](evidence/acceptance/checks.md#final) record **50 pytest passes in 76.75 seconds** and **one separate Chrome inbox pass in 6.59 seconds**. The browser test exercised 360, 768 and 1440 px and simulated retrieval and read failures. [Earlier static checks](evidence/acceptance/checks.md#corrected) include JavaScript syntax. Both rounds recorded successful Git whitespace checks.
 
-The archive preserves reports with local links adjusted, groups console logs and per-case traces by run, and omits local tool installations and databases. [Source hashes](evidence/acceptance/diagnostics.md#source-hashes) refer to the original local inputs. The 27 scenarios cover a subset of the requirements. Sewar's manual checks and a full browser walkthrough remain pending. The evidence establishes neither production readiness nor achievement of the 90% North Star.
+The archive preserves reports with local links adjusted, groups console logs and per-case traces by run, and omits local tool installations and databases. [Source hashes](evidence/acceptance/diagnostics.md#source-hashes) refer to the original local inputs. The 27 automated scenarios cover a subset of the requirements. Focused manual browser results are recorded below; a complete role-based walkthrough remains outstanding. The evidence establishes neither production readiness nor achievement of the 90% North Star.
+
+## Manual browser acceptance — 2026-12-25
+
+After PR #17 merged into main at `851f280`, three focused browser scenarios passed. These observations are distinct from automated results and are detailed in [acceptance tests](tests/tests-001.md#manual-browser-acceptance) and [the acceptance follow-up](evidence/acceptance/independent-review.md#subsequent-manual-browser-acceptance).
+
+- **Persistence — PASS:** after a Flask restart, E02 retrieved K05 execution history and complete snapshots; assignment, Remote arrangement, 14:00–15:00 schedule, 16:00 deadline and Read notification state persisted (R38, AC52, AC54; related automated T07, T15, T21).
+- **Automatic plan cancellation — PASS:** `dfa40be67f1c` V1 cancelled after E02 reconfirmed and K05 became unaffected; no operational changes were applied (R36, AC34).
+- **Final Validation — PASS:** `77077673f4bc` V2 was blocked after E02 became unavailable; it returned to REVIEW_REQUIRED and K04's original assignment, arrangement, schedule and deadline remained unchanged (R37, AC38; related automated T09).
+
+These focused checks do not establish a complete role-based browser walkthrough.
 
 ## Historical Project Brain reviews
 

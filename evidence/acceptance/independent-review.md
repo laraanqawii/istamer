@@ -49,3 +49,20 @@ The initial browser attempt lacked access to the existing Playwright installatio
 T09 uses both a competing writer and an in-transaction mutation. T10 and T23 exercise rollback. T25 checks the new request at 09:05 and timeout at 09:35. The old reports retain their original mappings and results.
 
 Approval and execution audit times still use local minutes without complete UTC timestamps. Sewar's manual verification remains pending. These software checks establish neither production readiness nor attainment of the unvalidated 90% target measured against original deadlines.
+
+
+## Subsequent manual browser acceptance
+
+**2026-12-25, after PR #17 merged into main at `851f280`.** These are browser observations and are separate from the automated replay, pytest and Chrome inbox results reported above.
+
+### Persistence — PASS
+
+Flask was stopped and restarted. E02 signed in; K05 execution history and complete before/after snapshots remained available. Assignment remained E02, arrangement Remote, schedule 14:00–15:00 and deadline 16:00. The existing notification remained Read and unread count was zero. Traceability: R38, AC52 and AC54.
+
+### Automatic plan cancellation — PASS
+
+Plan `dfa40be67f1c` V1 initially required manual review for K05. After E02 confirmed availability and remote readiness, K05 became unaffected and the plan was automatically cancelled. No operational changes were applied. Traceability: R36 and AC34.
+
+### Final Validation — PASS
+
+Plan `77077673f4bc` V1 initially had zero executable actions. E02 confirmed Available, remote readiness and safe workplace access using fictional demo data. Reassessment created V2 with PENDING_APPROVAL, one executable action and zero manual-review tasks, proposing K04 reassignment from E03 to E02. E02 then confirmed Unavailable before approval. A01 attempted Approve & Execute; final validation blocked execution, retained V2 and returned the plan to REVIEW_REQUIRED. Validation issues named E02's unavailability and missing workplace-access confirmation for K04. The Tasks page showed K04 unchanged: E03, Onsite, 12:00–14:00, deadline 14:00. Traceability: R37 and AC38; related automated scenario T09.
