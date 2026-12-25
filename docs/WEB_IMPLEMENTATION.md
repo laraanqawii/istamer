@@ -1,4 +1,4 @@
-# Local web implementation — 24 December 2026
+# Local web implementation — 25 December 2026
 
 ## Migration and design
 
@@ -16,17 +16,27 @@ The team requested a light HTML interface while preserving a working Streamlit f
 | Recovery | On supported web operational updates, cancel an active unexecuted plan only when all associated arrangements are verified unaffected and feasible; partially recovered scope gets a new version |
 | Reporting | Simulated forward-only clock, original deadline and executed extension history, verified completion, organization-level due-task metrics (N/A if empty) |
 | Scoped changes and notices | Existing employee approved-change history remains available. Persistent recipient-scoped in-app notices have unread/read state and endpoints at `GET /notifications` and `POST /notifications/<id>/read`. |
-| Scheduling | Separate lightweight process (`PYTHONPATH=src python -m istamer.scheduler`) runs an immediate cycle and checks every 60 seconds; `--once` supports a single cycle. Flask startup and test app creation do not start the scheduler. |
+| Scheduling | Separate lightweight process runs an immediate cycle and checks every 60 seconds; `--once` supports a single cycle. Flask startup and test app creation do not start the scheduler. |
 | Execution history | Existing execution audit records include complete before/after assignment, arrangement, schedule and deadline snapshots committed atomically with execution. |
 | Security | Hashed demo accounts, signed local session, server-side role checks and CSRF tokens, local-only server, scoped reads and operational audit; not production authentication |
 
+## Operational behavior
+
+Follow the [startup instructions](../README.md#start-flask-and-the-scheduler) to run both processes. The Settings clock advances within the current simulated day. Dashboard status, confirmation, planning, approval and scheduler processing use the same database clock. A test can inject an aware time or drive the next shift explicitly. The scheduler's real polling interval never advances the simulated day.
+
+The planner, task editor, recovery checks and final validation limit work to the earliest of the stored confirmation expiry, current policy window from confirmation and shift end. A period may end exactly at that boundary. Status becomes UNKNOWN there, even before a scheduler tick. The scheduler applies the same limits and keeps the response timeout separate. Fresh employee confirmation replaces the previous record.
+
+The approval form requires a whole-version acknowledgement. **Approve & Execute** rechecks the version, administrator and current operational data after logging the attempt, while retaining the SQLite write lock. Validation failure leaves tasks unchanged and requires review. A write failure rolls back task changes and successful snapshots. See [transaction flow](ARCHITECTURE.md#6-data-flow-and-plan-lifecycle).
+
+The header counts unread rows for the signed-in recipient. Opening the dialog refreshes the list. The browser renders creation times in its locale. Read requests send the session form token. The UI updates only after a confirmed READ response. The inbox needs JavaScript and refreshes on page load, open and successful read updates.
+
+Approval and execution audit values still contain only local minutes. They lack the full UTC date and time needed to distinguish events across days. Confirmation and notification records have UTC timestamps.
+
+Plan detail matches execution audit entries by plan ID, version and task ID. Employees see only their own sides of a before/after change. Former assignees receive an end-of-assignment notice without the replacement's details. Team Leaders see local tasks and a separate count of incoming assignments even on mixed plans. Outgoing transfers use local task information without the other team's details. Only visible actions and authorized snapshot sides appear. The UI marks missing or restricted history unavailable.
+
 ## Verification evidence
 
-Historical build-environment result: `PYTHONPATH=src python -m pytest -q` → **22 passed, 1 skipped in 18.22s**. Original 13 prototype cases passed. Nine new service checks passed: catalog/employee scope; confirmation before creating a task; verified disruption and invalidation; reliable recovery cancellation; explicit consolidation and version history; scoped post-commit changes; original-deadline reporting; bounded single-day extension and history; stale access does not imply current impact. At that time the Flask route module was skipped because Flask was unavailable in that environment.
-
-Prior verification after frontend updates: **30 automated tests passed on macOS**, as reported by the project owners. After Phase 2 backend implementation, the `.venv` suite passed **41 tests**. The Phase 2 additions cover UTC confirmation persistence and expiry, missing confirmations, assignment exclusion for UNKNOWN employees, reminder idempotency and transient retry, shift-end cancellation and next-shift requests, offline administrator notices, notification restart/read state, post-commit retry without repeat execution, atomic snapshots and rollback, Team Leader scope, and recipient-scoped notice routes.
-
-Jinja templates were rendered with strict undefined checks in 20 page/role combinations: 9 admin, 4 employee, 5 team leader, login and error. These were rendered outside Flask using test URL and CSRF helpers, not live HTTP requests. `compileall` and `node --check` passed. T01–T18 remain acceptance scenarios, not a claim that all scenario outcomes were run verbatim. Earlier Brain verification was a separate documentation review.
+[Application evidence](../EVIDENCE.md#software-verification) separates regression tests, scenario replay, browser checks and historical documentation review. The earlier migration recorded 22 passes and one Flask module skip when Flask was unavailable. The owners later reported 30 macOS passes. Subsequent runs reached 41 and then 45 tests before the acceptance fixes. The original offline Jinja check rendered 20 contexts. Those historical counts and offline renders do not establish browser coverage.
 
 ## Open decisions and limitations
 
@@ -39,14 +49,5 @@ Jinja templates were rendered with strict undefined checks in 20 page/role combi
 - Metrics use the fictional day and preserve original deadlines. General reporting periods and multiple-extension reporting conventions remain unresolved (OD11). No North Star result is guaranteed or measured against real employees.
 - A full browser walkthrough of every form, page and session remains outstanding. Keep the Streamlit fallback until the web version has passed end-to-end checks.
 
-## Approved next implementation scope — 25 December 2026
 
-The project owners approved complete previous and resulting assignment, work arrangement, schedule and deadline values in the existing execution audit record, committed atomically with successful execution. They reaffirmed the existing derived `UNKNOWN` contract. They approved persistent SQLite-backed in-app notifications and a 60-second scheduler using Asia/Hebron business time and UTC persistence, with eligible restart recovery and idempotent processing. They approved own-team-only impact visibility for Team Leaders viewing cross-team plans. The header counts recipient-scoped UNREAD rows. Opening the dialog refreshes the list. Individual read requests submit the session form token and update the display after a confirmed READ response. Creation times use the browser locale.
-
-Executed plans match audit entries by plan ID, version and task ID. Employee history shows only snapshot sides assigned to the employee. Team Leaders see only visible actions and snapshot sides assigned to current team members. Missing or restricted details are marked unavailable.
-
-The integration suite passed 45 cases on Windows. Run the separate browser check with Playwright and installed Chrome using `python -m pytest tests/browser_inbox.py`. It passed at 360, 768 and 1440 px with a local temporary database and simulated GET and POST failures.
-
-## Before submission
-
-Perform a clean-database browser walkthrough for all roles, review the full documented acceptance outcomes and fix observed defects. Record actual results and limitations. Do not claim all remaining functionality is complete. Keep EVIDENCE.md's historical reviews intact and update STATUS.md with the real final status.
+See [current status](../STATUS.md) for pending manual verification.

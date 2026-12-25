@@ -104,11 +104,19 @@ class NotificationService:
                             if not current or current.get('notifications_state') not in ('PENDING', 'RETRY'):
                                 continue
                             payload = self.execution_notification(current, change, recipient)
+                            description = 'your assignment ended'
+                            if payload['assigned']:
+                                after = change['after']
+                                def time_label(minutes):
+                                    return f'{minutes//60:02}:{minutes%60:02}'
+                                description = (f"assigned to you for {after['arrangement'].lower()} work "
+                                               f"from {time_label(after['start'])} to {time_label(after['end'])}, "
+                                               f"due {time_label(after['deadline'])}")
                             self.persist_in_transaction(
                                 c,
                                 f"execution:{current['plan_id']}:{current['version']}:{change['task_id']}:{recipient}",
                                 recipient, 'TASK_CHANGE', 'Approved task change',
-                                f"An approved change to task {change['task_id']} has been applied.",
+                                f"An approved change to task {change['task_id']} has been applied. Change: {description}.",
                                 payload, now=now)
                     except Exception as exc:
                         # A recipient-level failure must not block other notices
